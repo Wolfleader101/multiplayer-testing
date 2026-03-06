@@ -71,13 +71,6 @@ public partial class NetworkManager : Node
 
 	public void UpdateLobbyData(string key, string value) => _peer.UpdateLobbyData(key, value);
 
-	public void Disconnect()
-	{
-		_peer.Disconnect();
-		Multiplayer.MultiplayerPeer = null;
-		GD.Print("[NetworkManager] Disconnected");
-	}
-
 	private void OnPeerHostReady()
 	{
 		_peer.HostReady -= OnPeerHostReady;
@@ -95,6 +88,13 @@ public partial class NetworkManager : Node
 		Multiplayer.ConnectedToServer  += OnConnectedToServer;
 		Multiplayer.ServerDisconnected += OnServerDisconnected;
 		GD.Print($"[NetworkManager] Peer ready, connecting...");
+	}
+
+	public void Disconnect()
+	{
+		_peer.Disconnect();
+		Multiplayer.MultiplayerPeer = null;
+		GD.Print("[NetworkManager] Disconnected");
 	}
 
 	private void OnPeerConnected(long peerId)

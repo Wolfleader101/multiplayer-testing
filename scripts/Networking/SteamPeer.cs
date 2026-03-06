@@ -102,8 +102,8 @@ public class SteamPeer : INetworkPeer
 	public void RequestLobbies()
 	{
 		Steam.LobbyMatchList += OnLobbyMatchList;
-		// Filter to only this game's lobbies.
-		Steam.AddRequestLobbyListStringFilter(GameKey, GameVersion, Steam.LobbyComparison.Equal);
+		// Filter to only this game's lobbies. 0 = k_ELobbyComparisonEqual in Steam SDK.
+		Steam.AddRequestLobbyListStringFilter(GameKey, GameVersion, 0);
 		Steam.RequestLobbyList();
 	}
 
