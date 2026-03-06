@@ -252,27 +252,174 @@ Don't use Godot's `peer_id` as your in-game player identifier. Wrap it in a `Gam
 
 ## Recommended Build Order
 
-| Phase | Focus                                                    |
-| ----- | -------------------------------------------------------- |
-| 1     | `NetworkManager` with ENet — host/join, peers connecting |
-| 2     | Fixed tick loop on server + client                       |
-| 3     | Raw input sending (no prediction) — feel the latency     |
-| 4     | Server-side movement + state broadcast                   |
-| 5     | Client prediction for local player                       |
-| 6     | Reconciliation                                           |
-| 7     | Remote player interpolation                              |
-| 8     | Weapon firing (server-side only)                         |
-| 9     | Lag compensation for hit registration                    |
-| 10    | Swap in GodotSteam peer                                  |
+| Phase | Focus                                                    | Status      |
+| ----- | -------------------------------------------------------- | ----------- |
+| 1     | `NetworkManager` with ENet — host/join, peers connecting | ✅ Complete |
+| 2     | Fixed tick loop on server + client                       | ✅ Complete |
+| 3     | Raw input sending (no prediction) — feel the latency     | ✅ Complete |
+| 4     | Server-side movement + state broadcast                   | ✅ Complete |
+| 5     | Client prediction for local player                       | ✅ Complete |
+| 6     | Reconciliation                                           | ✅ Complete |
+| 7     | Remote player interpolation                              | ✅ Complete |
+| 8     | Weapon firing (server-side only)                         | ✅ Complete |
+| 9     | Lag compensation for hit registration                    | ✅ Complete |
+| 10    | Swap in GodotSteam peer                                  | ✅ Complete |
+| 11    | Core gameplay loop — health, damage, death, respawn      | ✅ Complete |
+| 12    | Player controller — yaw-relative movement, mouse look   | ✅ Complete |
+| 13    | HUD — crosshair, health, hit marker, kill feed           | ✅ Complete |
+| 14    | Lobby browser (Steam)                                    | 🔲 Planned  |
+| 15    | Player model & animations                                | 🔲 Planned  |
+| 16    | Weapon system — multiple weapons, ammo, reload           | 🔲 Planned  |
+| 17    | Game mode — round logic, scoring, win conditions         | ✅ Complete |
+| 18    | Map — proper level replacing test scene                  | 🔲 Planned  |
+| 19    | Audio — footsteps, gunshots, hit sounds, ambient         | 🔲 Planned  |
+| 20    | Visual effects — muzzle flash, impact particles, death   | 🔲 Planned  |
+| 21    | Reconnection handling                                    | 🔲 Planned  |
+| 22    | Interest management — spatial filtering for large maps   | 🔲 Planned  |
 
 ---
 
 ## Areas to Drill Into
 
-- [ ] NetworkManager implementation — peer lifecycle, host/join/disconnect
-- [ ] Tick loop — `_physics_process` setup, tick counter, input buffering
-- [ ] InputPacket serialisation — packing and sending efficiently
-- [ ] Prediction system — movement replication, the reconciliation loop
-- [ ] Snapshot system — ring buffer design, interpolation math
-- [ ] Lag compensation — rewind system, hit validation pipeline
-- [ ] Steam integration — GodotSteam lobby flow, peer swap
+- [x] NetworkManager implementation — peer lifecycle, host/join/disconnect
+- [x] Tick loop — `_physics_process` setup, tick counter, input buffering
+- [x] InputPacket serialisation — packing and sending efficiently
+- [x] Prediction system — movement replication, the reconciliation loop
+- [x] Snapshot system — ring buffer design, interpolation math
+- [x] Lag compensation — rewind system, hit validation pipeline
+- [x] Steam integration — GodotSteam lobby flow, peer swap
+
+---
+
+## Phase 14: Lobby Browser (Steam)
+
+Allow players to discover and join games without manually sharing lobby IDs.
+
+**Architecture:**
+- Host calls `Steam.SetLobbyData()` to tag the lobby with game version, map name, and current player count before marking it public
+- Browser calls `Steam.RequestLobbyList()` with filters (game version match at minimum), then displays results from the `LobbyMatchList` signal
+- Each row shows player count, map name, and host display name (via `Steam.GetFriendPersonaName()`)
+- Selecting a row calls `NetworkManager.Join(lobbyId)` — no other changes needed downstream
+- Lobby data refreshes periodically (every ~10s) so player counts stay current
+- Friend lobbies should appear at the top of the list regardless of filters
+
+**Key decision:** lobby metadata is stored as Steam lobby key/value pairs — not in a separate server or database. This keeps the system fully peer-to-peer.
+
+---
+
+## Phase 15: Player Model & Animations
+
+Replace the debug capsule with a proper first-person / third-person character.
+
+**Architecture:**
+- First-person arms mesh is a direct child of Camera3D — never visible to other players, always rendered on top (depth-clear or separate render layer)
+- Third-person full body mesh is on the Player node — visible to all other peers, hidden for the local player's own view
+- Rotation: Player node rotates with yaw only. Camera + FP arms rotate with pitch only. TP body uses an `AnimationTree` blend driven by yaw delta and move speed
+- Animation state machine on the server is authoritative: walk/idle/death states are driven by `PendingMoveDir` magnitude and `IsDead`
+- Client-side: TP body animations are driven locally from interpolated position delta — no RPC needed for animation state
+
+**Key decision:** animation state is not networked explicitly. Clients derive it from position data they already receive each tick.
+
+---
+
+## Phase 16: Weapon System
+
+Multiple weapons with distinct feel, ammo, and reload.
+
+**Architecture:**
+- `Weapon` resource (not node) defines: damage, fire rate, max ammo, reload time, hitscan vs projectile, spread
+- Each `Player` holds a `currentWeapon` index and `ammo[]` array — both server-authoritative
+- Fire rate enforced server-side: `GameServer.ProcessFire` checks ticks since last shot against weapon fire rate before applying damage. Client can request fire every tick but server gates it
+- Ammo decrements server-side on confirmed fire; reload starts a server timer that restores ammo
+- Weapon switch is an input flag sent in the input packet alongside move/look
+- Clients receive current ammo counts via a reliable RPC on weapon events (fire, reload start, reload complete) — not every tick
+- Hitscan weapons go through the existing lag-compensated raycast pipeline. Projectile weapons will need a separate simulation loop (Phase 16b)
+
+**Key decision:** weapon data lives in `Resource` assets, not hardcoded. Balancing tweaks require no code changes.
+
+---
+
+## Phase 17: Game Mode — Round Logic & Scoring
+
+Structured match flow: lobby → countdown → round → end screen → return to lobby.
+
+**Architecture:**
+- `GameMode` is a server-only node in the game scene. Clients receive state via reliable RPCs only on transitions (round start, round end, score update)
+- States: `Warmup → Active → RoundEnd → Intermission → (next round or lobby)`
+- Score is tracked server-side as `Dictionary<int, int>` (peerId → kills). Sent to all clients on every kill via the existing `PlayerKilled` RPC
+- Win condition checked server-side after every kill: first to N kills or team score limit
+- `RoundEnd` RPC carries the final scoreboard. Clients display an end screen overlay
+- Respawn behaviour changes per game mode: in a round-based mode, dead players may wait until next round rather than auto-respawning
+
+**Key decision:** game mode logic is fully server-authoritative. Clients are never told what the win condition is — they just receive events.
+
+---
+
+## Phase 18: Map
+
+Replace the test scene with a proper playable level.
+
+**Architecture:**
+- Level is a standalone `.tscn` loaded by `GameServer` at match start. `GameServer` holds a `[Export] PackedScene LevelScene` and instances it into the game world
+- Spawn points are `Marker3D` nodes in the level scene tagged with group `"spawn_point"`. `GameServer.SpawnPlayer` finds them via `GetTree().GetNodesInGroup()` rather than hardcoded positions
+- Navigation mesh is baked in the editor and saved with the level — no runtime baking
+- Collision layers: world geometry on layer 1, players on layer 2. Raycasts for hit detection exclude layer 2 selectively to avoid hitting the shooter
+
+**Key decision:** spawn points are scene data, not code constants. Adding or moving spawns requires no script changes.
+
+---
+
+## Phase 19: Audio
+
+Spatial sound for all game events. Latency-tolerant — audio is cosmetic, never authoritative.
+
+**Architecture:**
+- Footstep sounds triggered client-side from local position delta each physics tick — no RPC
+- Gunshot sound played immediately on fire input for local player (before server confirmation). For remote players, played when their `ClientReceiveHit` or fire animation triggers
+- Hit sounds played from the `HitConfirmed` signal position — `AudioStreamPlayer3D` instantiated at the hit point and auto-freed after playback
+- Separate audio buses: SFX, UI, Music. Each independently volume-controlled via settings
+- No positional audio for HUD events (hit marker, kill feed) — use 2D audio bus
+
+**Key decision:** audio is always client-side and cosmetic. Server never sends audio events.
+
+---
+
+## Phase 20: Visual Effects
+
+Muzzle flash, bullet impacts, death effects. All client-side and cosmetic.
+
+**Architecture:**
+- `VfxManager` autoload (or singleton node in game scene) owns pre-allocated pools of `GPUParticles3D` nodes for each effect type
+- Effects triggered from existing signals: muzzle flash on fire input, impact spark from `HitConfirmed.hitPosition`, blood/death effect from `PlayerKilled`
+- Object pooling: effects are not instantiated at runtime — they are reset and replayed from the pool to avoid allocation spikes
+- Decals (bullet holes) placed at `hitPosition` with a max count cap and FIFO eviction
+
+**Key decision:** VFX is entirely decoupled from game logic. Disabling all VFX has zero effect on gameplay.
+
+---
+
+## Phase 21: Reconnection Handling
+
+Allow a disconnected player to rejoin a match in progress.
+
+**Architecture:**
+- On disconnect, server keeps the player's node alive for 30s (grace period) with a `disconnected` flag instead of immediately calling `QueueFree`
+- Reconnecting peer sends a `RequestRejoin(previousPeerId)` RPC. Server validates via Steam ID match and reassigns the existing player node to the new peer ID
+- Full state sync on rejoin: server sends current health, position, ammo, and score via reliable RPCs immediately after reassignment
+- If grace period expires before reconnect, the slot is freed normally
+
+**Key decision:** player identity is tied to Steam ID, not Godot peer ID. This makes reconnection unambiguous even if the peer ID changes.
+
+---
+
+## Phase 22: Interest Management
+
+Limit state broadcast to only nearby/relevant entities. Required once player count or map size grows.
+
+**Architecture:**
+- `GameServer._PhysicsProcess` builds per-peer send lists rather than a single global `ClientReceiveState` broadcast
+- Relevance determined by distance: entities within `InterestRadius` (e.g. 80m) are always included. Entities outside are skipped unless they recently fired or took damage (event-driven override)
+- `ClientReceiveState` RPC signature stays the same — clients simply stop receiving updates for players who are out of range and hold their last known position
+- Interest radius is a tunable constant, not per-player — keeps the server logic simple
+
+**Key decision:** start with a single global interest radius. Per-player tuning and prioritisation (update rate scaling with distance) are follow-on optimisations.

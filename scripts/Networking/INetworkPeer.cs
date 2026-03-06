@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace MultiplayerTesting.Networking;
@@ -8,4 +9,9 @@ public interface INetworkPeer
     void Join(string address, int port);
     void Disconnect();
     MultiplayerPeer GetPeer();
+
+    // Fires when the underlying peer is ready to be assigned to Multiplayer.
+    // ENet fires synchronously inside Host()/Join(); Steam fires after the lobby callback.
+    event Action HostReady;
+    event Action ClientReady;
 }

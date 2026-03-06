@@ -5,9 +5,10 @@ namespace MultiplayerTesting.UI;
 
 public partial class LobbyUI : Control
 {
-	[Export] public Button HostButton;
-	[Export] public Button JoinButton;
-	[Export] public Label StatusLabel;
+	[Export] public Button   HostButton;
+	[Export] public Button   JoinButton;
+	[Export] public Label    StatusLabel;
+	[Export] public LineEdit AddressInput;  // IP address (ENet) or lobby ID (Steam)
 	[Export] public PackedScene GameScene;
 
 	public override void _Ready()
@@ -43,7 +44,9 @@ public partial class LobbyUI : Control
 
 	public void OnJoinButtonPressed()
 	{
-		NetworkManager.Instance.Join();
+		var address = AddressInput?.Text.Trim();
+		if (string.IsNullOrEmpty(address)) address = "127.0.0.1";
+		NetworkManager.Instance.Join(address);
 		HostButton.Disabled = true;
 		JoinButton.Disabled = true;
 	}

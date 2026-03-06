@@ -35,23 +35,43 @@ public partial class NetworkManager : Node
 		};
 	}
 
+	public override void _Process(double delta)
+	{
+		// Steam requires RunCallbacks() every frame to deliver signals.
+		if (NetworkMode == NetworkMode.Steam)
+			GodotSteam.Steam.RunCallbacks();
+	}
+
 	public void Host(int maxPlayers = 16)
 	{
+		_peer.HostReady += OnPeerHostReady;
 		_peer.Host(maxPlayers);
-		Multiplayer.MultiplayerPeer = _peer.GetPeer();
+	}
+
+	public void Join(string address = "127.0.0.1", int port = 7777)
+	{
+		_peer.ClientReady += OnPeerClientReady;
+		_peer.Join(address, port);
+		GD.Print($"[NetworkManager] Joining {address}:{port}");
+	}
+
+	private void OnPeerHostReady()
+	{
+		_peer.HostReady -= OnPeerHostReady;
+		Multiplayer.MultiplayerPeer  = _peer.GetPeer();
 		Multiplayer.PeerConnected    += OnPeerConnected;
 		Multiplayer.PeerDisconnected += OnPeerDisconnected;
 		GD.Print($"[NetworkManager] Hosting — peer ID: {LocalPeerId}");
 		EmitSignal(SignalName.HostStarted);
 	}
 
-	public void Join(string address = "127.0.0.1", int port = 7777)
+	private void OnPeerClientReady()
 	{
-		_peer.Join(address, port);
+		_peer.ClientReady -= OnPeerClientReady;
 		Multiplayer.MultiplayerPeer    = _peer.GetPeer();
 		Multiplayer.ConnectedToServer  += OnConnectedToServer;
 		Multiplayer.ServerDisconnected += OnServerDisconnected;
-		GD.Print($"[NetworkManager] Joining {address}:{port}");
+		GD.Print($"[NetworkManager] Peer ready, connecting...");
 	}
 
 	public void Disconnect()

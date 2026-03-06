@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using Godot.Collections;
 using MultiplayerTesting.Autoloads;
@@ -7,11 +8,35 @@ namespace MultiplayerTesting.Game;
 public partial class GameServer : Node
 {
 	[Export] public PackedScene PlayerScene;
-	[Export] public Node3D PlayerContainer;
+	[Export] public Node3D      PlayerContainer;
+	[Export] public GameMode    GameMode;
+
+	private const int InterpolationDelayTicks = 2;
+	private const int MaxRewindTicks          = 16; // ~533 ms at 30 Hz
+	private const int HitscanDamage           = 34; // 3 shots to kill
+
+	private static readonly Vector3[] SpawnPositions =
+	{
+		new(0f, 1f,  4f),
+		new(4f, 1f, -4f),
+		new(-4f, 1f, -4f),
+		new(0f, 1f,  0f),
+	};
+
+	// Tick → (peerId → position) snapshot of all players after each server tick.
+	private readonly Dictionary<int, Dictionary<int, Vector3>> _worldHistory = new();
+
+	// Records which spawn point each peer was assigned.
+	private readonly Dictionary<int, int> _spawnIndices = new();
+
+	// Emitted client-side (all peers) when any shot connects with a player.
+	[Signal] public delegate void HitConfirmedEventHandler(int shooterPeerId, int targetPeerId, Vector3 hitPosition);
+
+	// Emitted client-side (all peers) when a player is killed.
+	[Signal] public delegate void PlayerKilledEventHandler(int killerPeerId, int victimPeerId);
 
 	public override void _Ready()
 	{
-		// Register the spawnable scene from the exported resource — no hardcoded paths.
 		var spawner = PlayerContainer.GetNode<MultiplayerSpawner>("MultiplayerSpawner");
 		spawner.ClearSpawnableScenes();
 		spawner.AddSpawnableScene(PlayerScene.ResourcePath);
@@ -25,10 +50,6 @@ public partial class GameServer : Node
 		NetworkManager.Instance.PeerConnected    += SpawnPlayer;
 		NetworkManager.Instance.PeerDisconnected += DespawnPlayer;
 
-		// Defer so MultiplayerSpawner._Ready() has run before we add the first node.
-		// GameServer is before PlayerContainer in the scene, so _Ready() fires first —
-		// adding a child to PlayerContainer before the spawner is initialized means it
-		// never gets tracked and clients never receive it.
 		CallDeferred(MethodName.SpawnServerPlayer);
 	}
 
@@ -41,16 +62,23 @@ public partial class GameServer : Node
 		foreach (var child in PlayerContainer.GetChildren())
 		{
 			if (child is not Player player) continue;
-			player.ServerTick();
+			player.ServerTick(); // skips dead players internally
 			peerIds.Add(player.PeerId);
 			positions.Add(player.Position);
+		}
 
-			if (player.PendingFire)
+		RecordSnapshot(tick);
+
+		foreach (var child in PlayerContainer.GetChildren())
+		{
+			if (child is Player player && player.PendingFire && !player.IsDead)
 				ProcessFire(player);
 		}
 
 		Rpc(MethodName.ClientReceiveState, tick, peerIds, positions);
 	}
+
+	// ── State broadcast ───────────────────────────────────────────────────────
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false,
 		TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
@@ -63,49 +91,145 @@ public partial class GameServer : Node
 		}
 	}
 
+	// ── Hit registration ──────────────────────────────────────────────────────
+
+	private void RecordSnapshot(int tick)
+	{
+		var snapshot = new Dictionary<int, Vector3>();
+		foreach (var child in PlayerContainer.GetChildren())
+			if (child is Player p) snapshot[p.PeerId] = p.Position;
+
+		_worldHistory[tick] = snapshot;
+
+		var cutoff   = tick - MaxRewindTicks;
+		var toRemove = new List<int>();
+		foreach (var key in _worldHistory.Keys)
+			if (key < cutoff) toRemove.Add(key);
+		foreach (var key in toRemove)
+			_worldHistory.Remove(key);
+	}
+
+	private Dictionary<int, Vector3> FindSnapshot(int targetTick)
+	{
+		if (_worldHistory.TryGetValue(targetTick, out var exact)) return exact;
+
+		var bestTick = -1;
+		foreach (var key in _worldHistory.Keys)
+			if (key <= targetTick && key > bestTick) bestTick = key;
+
+		return bestTick >= 0 ? _worldHistory[bestTick] : new Dictionary<int, Vector3>();
+	}
+
 	private void ProcessFire(Player shooter)
 	{
+		if (GameMode != null && !GameMode.CanFire) return;
 		var yawRad   = Mathf.DegToRad(shooter.PendingYaw);
 		var pitchRad = Mathf.DegToRad(shooter.PendingPitch);
 
-		// Compute world-space aim direction from yaw (Y rotation) + pitch (X rotation).
-		// Matches the rotation applied to the player node and camera on the client.
 		var aimDir = new Vector3(
 			-Mathf.Sin(yawRad) * Mathf.Cos(pitchRad),
 			 Mathf.Sin(pitchRad),
 			-Mathf.Cos(yawRad) * Mathf.Cos(pitchRad)
 		);
 
-		var origin     = shooter.GlobalPosition + Vector3.Up * 1.6f; // eye height
+		var currentTick = TickSystem.Instance.CurrentTick;
+		var fireTick    = shooter.PendingFireTick >= 0 ? shooter.PendingFireTick : currentTick;
+		var rewindTick  = Mathf.Max(fireTick - InterpolationDelayTicks, currentTick - MaxRewindTicks);
+		var snapshot    = FindSnapshot(rewindTick);
+
+		// Rewind all remote players to historical positions.
+		var saved = new Dictionary<int, Vector3>();
+		foreach (var child in PlayerContainer.GetChildren())
+		{
+			if (child is not Player p || p.PeerId == shooter.PeerId) continue;
+			saved[p.PeerId] = p.Position;
+			if (snapshot.TryGetValue(p.PeerId, out var histPos))
+				p.Position = histPos;
+		}
+
+		var origin     = shooter.GlobalPosition + Vector3.Up * 1.6f;
 		var spaceState = PlayerContainer.GetWorld3D().DirectSpaceState;
 		var exclude    = new Array<Rid> { shooter.GetRid() };
-		var query      = PhysicsRayQueryParameters3D.Create(
-			origin, origin + aimDir * 100f, exclude: exclude);
-		var result = spaceState.IntersectRay(query);
+		var query      = PhysicsRayQueryParameters3D.Create(origin, origin + aimDir * 100f, exclude: exclude);
+		var result     = spaceState.IntersectRay(query);
+
+		// Restore remote players before any further processing.
+		foreach (var child in PlayerContainer.GetChildren())
+			if (child is Player p && saved.TryGetValue(p.PeerId, out var pos))
+				p.Position = pos;
 
 		if (result.Count == 0) return;
 
-		var hitPos       = result["position"].AsVector3();
-		var targetPeerId = result["collider"].AsGodotObject() is Player target
-			? target.PeerId : -1;
+		var hitPos = result["position"].AsVector3();
+		var target = result["collider"].AsGodotObject() as Player;
 
-		Rpc(MethodName.ClientReceiveHit, shooter.PeerId, targetPeerId, hitPos);
+		Rpc(MethodName.ClientReceiveHit, shooter.PeerId, target?.PeerId ?? -1, hitPos);
+
+		if (target == null || target.IsDead) return;
+
+		target.TakeDamage(HitscanDamage);
+
+		if (target.IsDead)
+		{
+			GD.Print($"[GameServer] Peer {shooter.PeerId} killed peer {target.PeerId}");
+			Rpc(MethodName.ClientPlayerKilled, shooter.PeerId, target.PeerId);
+			GameMode?.OnPlayerKilled(shooter.PeerId, target.PeerId);
+			ScheduleRespawn(target.PeerId);
+		}
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
 		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void ClientReceiveHit(int shooterPeerId, int targetPeerId, Vector3 hitPosition)
 	{
-		if (targetPeerId >= 0)
-			GD.Print($"[Hit] Peer {shooterPeerId} hit peer {targetPeerId} at {hitPosition:F2}");
-		else
-			GD.Print($"[Hit] Peer {shooterPeerId} hit world at {hitPosition:F2}");
+		EmitSignal(SignalName.HitConfirmed, shooterPeerId, targetPeerId, hitPosition);
 	}
 
-	private void SpawnServerPlayer()
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientPlayerKilled(int killerPeerId, int victimPeerId)
 	{
-		SpawnPlayer(NetworkManager.Instance.LocalPeerId);
+		EmitSignal(SignalName.PlayerKilled, killerPeerId, victimPeerId);
 	}
+
+	// ── Respawn ───────────────────────────────────────────────────────────────
+
+	private void ScheduleRespawn(int peerId)
+	{
+		var timer = GetTree().CreateTimer(3.0);
+		timer.Timeout += () =>
+		{
+			// Skip if the round changed to a non-active state while the timer was running.
+			// GameMode.EnterWarmup will call RespawnAllPlayers() instead.
+			if (GameMode != null && !GameMode.CanRespawn) return;
+			RespawnPlayer(peerId);
+		};
+	}
+
+	private void RespawnPlayer(int peerId)
+	{
+		var player = PlayerContainer.GetNodeOrNull<Player>(peerId.ToString());
+		if (player == null) return;
+
+		var spawnIndex = _spawnIndices.GetValueOrDefault(peerId, 0);
+		player.Respawn(SpawnPositions[spawnIndex % SpawnPositions.Length]);
+		GD.Print($"[GameServer] Respawned peer {peerId}");
+	}
+
+	// Called by GameMode at the start of each Warmup to reset all players.
+	public void RespawnAllPlayers()
+	{
+		foreach (var child in PlayerContainer.GetChildren())
+		{
+			if (child is not Player player) continue;
+			var spawnIndex = _spawnIndices.GetValueOrDefault(player.PeerId, 0);
+			player.Respawn(SpawnPositions[spawnIndex % SpawnPositions.Length]);
+		}
+	}
+
+	// ── Spawn / despawn ───────────────────────────────────────────────────────
+
+	private void SpawnServerPlayer() => SpawnPlayer(NetworkManager.Instance.LocalPeerId);
 
 	private void SpawnPlayer(long peerId)
 	{
@@ -116,21 +240,23 @@ public partial class GameServer : Node
 		}
 
 		var spawnIndex = PlayerCount();
+		_spawnIndices[(int)peerId] = spawnIndex;
 
 		var player = PlayerScene.Instantiate<Player>();
 		player.Name = peerId.ToString();
 		PlayerContainer.AddChild(player);
-		player.Position = new Vector3(spawnIndex * 2f, 1f, 0f);
+		player.Position = SpawnPositions[spawnIndex % SpawnPositions.Length];
 
-		GD.Print($"[GameServer] Spawned player for peer {peerId} at index {spawnIndex}");
+		GD.Print($"[GameServer] Spawned peer {peerId} at spawn {spawnIndex}");
 	}
 
 	private void DespawnPlayer(long peerId)
 	{
 		var node = PlayerContainer.GetNodeOrNull(peerId.ToString());
 		if (node == null) return;
+		_spawnIndices.Remove((int)peerId);
 		node.QueueFree();
-		GD.Print($"[GameServer] Despawned player for peer {peerId}");
+		GD.Print($"[GameServer] Despawned peer {peerId}");
 	}
 
 	private int PlayerCount()

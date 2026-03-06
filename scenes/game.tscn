@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" uid="uid://c3wwnbn8nptke" path="res://scripts/game/GameServer.cs" id="1_gamesrv"]
 [ext_resource type="PackedScene" uid="uid://c3player0sc1" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scripts/ui/GameHUD.cs" id="3_gamehud"]
+[ext_resource type="Script" path="res://scripts/game/GameMode.cs" id="4_gamemode"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yqjtg"]
 albedo_color = Color(0.037344847, 0.122913636, 0.15971479, 1)
@@ -47,13 +49,113 @@ mesh = SubResource("BoxMesh_wall")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Wall" unique_id=300000003]
 shape = SubResource("BoxShape3D_wall")
 
-[node name="GameServer" type="Node" parent="." unique_id=2119806456 node_paths=PackedStringArray("PlayerContainer")]
+[node name="GameMode" type="Node" parent="." unique_id=500000010 node_paths=PackedStringArray("GameServer")]
+script = ExtResource("4_gamemode")
+GameServer = NodePath("../GameServer")
+
+[node name="GameServer" type="Node" parent="." unique_id=2119806456 node_paths=PackedStringArray("PlayerContainer", "GameMode")]
 script = ExtResource("1_gamesrv")
 PlayerScene = ExtResource("2_player")
 PlayerContainer = NodePath("../PlayerContainer")
+GameMode = NodePath("../GameMode")
 
 [node name="PlayerContainer" type="Node3D" parent="." unique_id=90865252]
 
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="PlayerContainer" unique_id=1676465277]
 _spawnable_scenes = PackedStringArray("uid://c3player0sc1")
 spawn_path = NodePath("..")
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=400000001]
+
+[node name="GameHUD" type="Control" parent="HUD" unique_id=400000002 node_paths=PackedStringArray("HealthLabel", "HitMarker", "KillFeedLabel", "OverlayLabel", "ScoreLabel", "PlayerContainer", "GameServer", "GameMode")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("3_gamehud")
+HealthLabel = NodePath("HealthLabel")
+HitMarker = NodePath("Crosshair/HitMarker")
+KillFeedLabel = NodePath("KillFeedLabel")
+OverlayLabel = NodePath("OverlayLabel")
+ScoreLabel = NodePath("ScoreLabel")
+PlayerContainer = NodePath("../../PlayerContainer")
+GameServer = NodePath("../../GameServer")
+GameMode = NodePath("../../GameMode")
+
+[node name="Crosshair" type="CenterContainer" parent="HUD/GameHUD" unique_id=400000003]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CrosshairDot" type="Label" parent="HUD/GameHUD/Crosshair" unique_id=400000004]
+layout_mode = 2
+text = "+"
+add_theme_font_size_override = "font_size" : 24
+
+[node name="HitMarker" type="Label" parent="HUD/GameHUD/Crosshair" unique_id=400000005]
+layout_mode = 2
+text = "x"
+add_theme_color_override = "font_color" : Color(1, 0.3, 0.1, 1)
+add_theme_font_size_override = "font_size" : 28
+visible = false
+
+[node name="HealthLabel" type="Label" parent="HUD/GameHUD" unique_id=400000006]
+layout_mode = 1
+anchors_preset = 4
+anchor_left = 0.0
+anchor_top = 1.0
+anchor_right = 0.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -40.0
+offset_right = 200.0
+offset_bottom = -12.0
+grow_vertical = 0
+text = "HP  100 / 100"
+
+[node name="KillFeedLabel" type="Label" parent="HUD/GameHUD" unique_id=400000007]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.0
+offset_left = -220.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = 40.0
+grow_horizontal = 0
+horizontal_alignment = 2
+visible = false
+
+[node name="OverlayLabel" type="Label" parent="HUD/GameHUD" unique_id=400000008]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+visible = false
+
+[node name="ScoreLabel" type="Label" parent="HUD/GameHUD" unique_id=400000009]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.0
+offset_left = -220.0
+offset_top = 50.0
+offset_right = -12.0
+offset_bottom = 200.0
+grow_horizontal = 0
+horizontal_alignment = 2

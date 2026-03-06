@@ -6,27 +6,32 @@ namespace MultiplayerTesting.Game;
 
 public partial class Player : CharacterBody3D
 {
-	private const float Speed = 5f;
-	private const float MouseSensitivity = 0.15f;
-	private const float PitchMin = -80f;
-	private const float PitchMax = 80f;
-	private const int InputHistorySize = 128;
+	private const float Speed              = 5f;
+	private const float MouseSensitivity   = 0.15f;
+	private const float PitchMin           = -80f;
+	private const float PitchMax           = 80f;
+	private const int   InputHistorySize   = 128;
 	private const float ReconcileThreshold = 0.05f;
-	private const int InterpolationDelayTicks = 2;
-	private const int SnapshotBufferSize = 32;
+	private const int   InterpolationDelayTicks = 2;
+	private const int   SnapshotBufferSize = 32;
+	public  const int   MaxHealth          = 100;
+	private const int   Damage             = 34; // 3 shots to kill
 
-	private Camera3D _camera;
+	private Camera3D       _camera;
+	private MeshInstance3D _mesh;
 
-	// Which peer this player belongs to. Parsed from node name on all peers.
-	public int PeerId { get; private set; }
+	public int  PeerId { get; private set; }
+	public int  Health { get; private set; } = MaxHealth;
+	public bool IsDead => Health <= 0;
 
 	// Movement input — server applies each tick.
-	public Vector2 PendingMoveDir { get; private set; }
+	public Vector2 PendingMoveDir  { get; private set; }
 
 	// Aim state — server uses for raycasting.
-	public float PendingYaw   { get; private set; }
-	public float PendingPitch { get; private set; }
-	public bool  PendingFire  { get; private set; }
+	public float PendingYaw      { get; private set; }
+	public float PendingPitch    { get; private set; }
+	public bool  PendingFire     { get; private set; }
+	public int   PendingFireTick { get; private set; } = -1;
 
 	// Local look angles, driven by mouse on the owning client.
 	private float _yaw;
@@ -35,8 +40,8 @@ public partial class Player : CharacterBody3D
 	// Client-side prediction state.
 	private readonly Dictionary<int, Vector2> _inputHistory = new();
 	private Vector3 _serverPosition;
-	private int _lastServerTick;
-	private int _lastReconciledTick;
+	private int     _lastServerTick;
+	private int     _lastReconciledTick;
 
 	// Remote player interpolation state.
 	private readonly record struct Snapshot(int Tick, Vector3 Position);
@@ -55,6 +60,8 @@ public partial class Player : CharacterBody3D
 	public override void _Ready()
 	{
 		_camera = GetNode<Camera3D>("Camera3D");
+		_mesh   = GetNode<MeshInstance3D>("MeshInstance3D");
+
 		_camera.Current = PeerId == NetworkManager.Instance.LocalPeerId;
 
 		if (PeerId == NetworkManager.Instance.LocalPeerId)
@@ -79,16 +86,20 @@ public partial class Player : CharacterBody3D
 
 	public override void _PhysicsProcess(double delta)
 	{
-		// Only the peer who owns this player collects input.
 		if (PeerId != NetworkManager.Instance.LocalPeerId) return;
+		if (IsDead) return;
 
 		var tick    = TickSystem.Instance.CurrentTick;
-		var moveDir = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
+		var rawDir  = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
 		var fire    = Input.IsMouseButtonPressed(MouseButton.Left);
 
 		// Apply look rotation locally for immediate feedback.
 		Rotation         = Rotation with { Y = Mathf.DegToRad(_yaw) };
 		_camera.Rotation = _camera.Rotation with { X = Mathf.DegToRad(_pitch) };
+
+		// Rotate movement into world space so forward always matches facing direction.
+		var worldDir3 = new Vector3(rawDir.X, 0f, rawDir.Y).Rotated(Vector3.Up, Mathf.DegToRad(_yaw));
+		var moveDir   = new Vector2(worldDir3.X, worldDir3.Z);
 
 		if (NetworkManager.Instance.IsServer)
 		{
@@ -99,10 +110,9 @@ public partial class Player : CharacterBody3D
 		}
 		else
 		{
-			// Client: reconcile, predict, send.
 			Reconcile(tick);
 
-			_inputHistory[tick] = moveDir;
+			_inputHistory[tick] = moveDir; // stored world-space — replay needs no yaw
 			TrimInputHistory(tick);
 
 			Velocity = new Vector3(moveDir.X, 0f, moveDir.Y) * Speed;
@@ -112,9 +122,10 @@ public partial class Player : CharacterBody3D
 		}
 	}
 
-	// Called by GameServer each tick (server-side only).
+	// Called by GameServer each physics tick (server-side only).
 	public void ServerTick()
 	{
+		if (IsDead) return;
 		Rotation = Rotation with { Y = Mathf.DegToRad(PendingYaw) };
 		Velocity = new Vector3(PendingMoveDir.X, 0f, PendingMoveDir.Y) * Speed;
 		MoveAndSlide();
@@ -122,9 +133,27 @@ public partial class Player : CharacterBody3D
 		// PendingFire intentionally not cleared — GameServer reads it after ServerTick.
 	}
 
+	// Called by GameServer (server-side only) when a shot connects with this player.
+	public void TakeDamage(int amount)
+	{
+		if (IsDead) return;
+		Health = Mathf.Max(0, Health - amount);
+		Rpc(MethodName.ClientSyncHealth, Health);
+		if (IsDead)
+			Rpc(MethodName.ClientHandleDeath);
+	}
+
+	// Called by GameServer (server-side only) after the respawn timer expires.
+	public void Respawn(Vector3 spawnPosition)
+	{
+		Health   = MaxHealth;
+		Position = spawnPosition;
+		Rpc(MethodName.ClientSyncHealth, Health);
+		Rpc(MethodName.ClientHandleRespawn, spawnPosition);
+	}
+
 	public override void _Process(double delta)
 	{
-		// Only remote players are interpolated — local player uses physics prediction.
 		if (PeerId == NetworkManager.Instance.LocalPeerId) return;
 		InterpolatePosition();
 	}
@@ -144,6 +173,43 @@ public partial class Player : CharacterBody3D
 			_lastServerTick = tick;
 		}
 	}
+
+	// ── RPCs ──────────────────────────────────────────────────────────────────
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
+	private void ServerReceiveInput(int tick, Vector2 moveDir, float yaw, float pitch, bool fire)
+	{
+		PendingMoveDir  = moveDir;
+		PendingYaw      = yaw;
+		PendingPitch    = pitch;
+		PendingFire     = fire;
+		PendingFireTick = fire ? tick : -1;
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientSyncHealth(int health)
+	{
+		Health = health;
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientHandleDeath()
+	{
+		_mesh.Visible = false;
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientHandleRespawn(Vector3 spawnPosition)
+	{
+		Position      = spawnPosition;
+		_mesh.Visible = true;
+	}
+
+	// ── Private helpers ───────────────────────────────────────────────────────
 
 	private void InterpolatePosition()
 	{
@@ -168,16 +234,6 @@ public partial class Player : CharacterBody3D
 
 		var t = (float)(renderTick - from.Value.Tick) / (to.Value.Tick - from.Value.Tick);
 		Position = from.Value.Position.Lerp(to.Value.Position, t);
-	}
-
-	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
-		TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
-	private void ServerReceiveInput(int tick, Vector2 moveDir, float yaw, float pitch, bool fire)
-	{
-		PendingMoveDir = moveDir;
-		PendingYaw     = yaw;
-		PendingPitch   = pitch;
-		PendingFire    = fire;
 	}
 
 	private void Reconcile(int currentTick)
