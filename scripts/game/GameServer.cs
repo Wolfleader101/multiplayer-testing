@@ -44,6 +44,9 @@ public partial class GameServer : Node
 			player.ServerTick();
 			peerIds.Add(player.PeerId);
 			positions.Add(player.Position);
+
+			if (player.PendingFire)
+				ProcessFire(player);
 		}
 
 		Rpc(MethodName.ClientReceiveState, tick, peerIds, positions);
@@ -58,6 +61,45 @@ public partial class GameServer : Node
 			var node = PlayerContainer.GetNodeOrNull<Player>(peerIds[i].ToString());
 			node?.ReceiveServerState(tick, positions[i]);
 		}
+	}
+
+	private void ProcessFire(Player shooter)
+	{
+		var yawRad   = Mathf.DegToRad(shooter.PendingYaw);
+		var pitchRad = Mathf.DegToRad(shooter.PendingPitch);
+
+		// Compute world-space aim direction from yaw (Y rotation) + pitch (X rotation).
+		// Matches the rotation applied to the player node and camera on the client.
+		var aimDir = new Vector3(
+			-Mathf.Sin(yawRad) * Mathf.Cos(pitchRad),
+			 Mathf.Sin(pitchRad),
+			-Mathf.Cos(yawRad) * Mathf.Cos(pitchRad)
+		);
+
+		var origin     = shooter.GlobalPosition + Vector3.Up * 1.6f; // eye height
+		var spaceState = PlayerContainer.GetWorld3D().DirectSpaceState;
+		var exclude    = new Array<Rid> { shooter.GetRid() };
+		var query      = PhysicsRayQueryParameters3D.Create(
+			origin, origin + aimDir * 100f, exclude: exclude);
+		var result = spaceState.IntersectRay(query);
+
+		if (result.Count == 0) return;
+
+		var hitPos       = result["position"].AsVector3();
+		var targetPeerId = result["collider"].AsGodotObject() is Player target
+			? target.PeerId : -1;
+
+		Rpc(MethodName.ClientReceiveHit, shooter.PeerId, targetPeerId, hitPos);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientReceiveHit(int shooterPeerId, int targetPeerId, Vector3 hitPosition)
+	{
+		if (targetPeerId >= 0)
+			GD.Print($"[Hit] Peer {shooterPeerId} hit peer {targetPeerId} at {hitPosition:F2}");
+		else
+			GD.Print($"[Hit] Peer {shooterPeerId} hit world at {hitPosition:F2}");
 	}
 
 	private void SpawnServerPlayer()
