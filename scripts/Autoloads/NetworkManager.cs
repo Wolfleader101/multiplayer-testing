@@ -39,11 +39,8 @@ public partial class NetworkManager : Node
 	{
 		Instance = this;
 
-		if (NetworkMode == NetworkMode.Steam)
-		{
 			Steam.LobbyCreated += OnSteamLobbyCreated;
 			Steam.LobbyJoined += OnSteamLobbyJoined;
-		}
 
 		_networkPeer = NetworkMode switch
 		{
@@ -60,16 +57,14 @@ public partial class NetworkManager : Node
 	{
 		_networkPeer.Host();
 		
-		Multiplayer.MultiplayerPeer = _networkPeer.GetMultiplayerPeer();
-		
-
 		if (NetworkMode == NetworkMode.ENet)
 		{
+			Multiplayer.MultiplayerPeer = _networkPeer.GetMultiplayerPeer();
 			Multiplayer.PeerConnected += AddPlayer;
 			Multiplayer.PeerDisconnected += RemovePlayer;
-			AddPlayer();
 		}
 
+		AddPlayer();
 		_isHost = true;
 	}
 

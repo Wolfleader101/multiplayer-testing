@@ -1,7 +1,7 @@
-[gd_scene format=3 uid="uid://cuxjdkrh3krbl"]
+[gd_scene format=3 uid="uid://cjvkcwvlwrlul"]
 
-[ext_resource type="Script" uid="uid://d2mu8ehg25q3c" path="res://scripts/Autoloads/NetworkManager.cs" id="1_0f027"]
-[ext_resource type="PackedScene" uid="uid://ds64dsj5ysn3c" path="res://player.tscn" id="2_2c62f"]
+[ext_resource type="Script" uid="uid://d2mu8ehg25q3c" path="res://scripts/autoloads/NetworkManager.cs" id="1_0f027"]
+[ext_resource type="PackedScene" path="res://player.tscn" id="2_2c62f"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2c62f"]
 albedo_color = Color(0.18116227, 0.17456725, 0.21115804, 1)
@@ -15,7 +15,6 @@ PlayerScene = ExtResource("2_2c62f")
 HostButton = NodePath("Control/HostButton")
 JoinButton = NodePath("Control/JoinButton")
 LobbyIdPrompt = NodePath("Control/LobbyId")
-NetworkMode = 1
 
 [node name="Control" type="Control" parent="." unique_id=1370759853]
 layout_mode = 3
