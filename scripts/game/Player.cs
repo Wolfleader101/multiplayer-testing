@@ -20,39 +20,66 @@ public partial class Player : CharacterBody3D
 	private const float BobAmplitude       = 0.03f;
 
 	private Camera3D       _camera;
-	private MeshInstance3D _tpBody;  // third-person capsule — visible to others, hidden for local player
-	private MeshInstance3D _fpArms;  // first-person placeholder — visible only to local player
+	private MeshInstance3D _tpBody;
+	private MeshInstance3D _fpArms;
+
+	// ── Exported ──────────────────────────────────────────────────────────────
+
+	/// <summary>Weapon definitions. Assign in inspector or left empty to use code defaults.</summary>
+	[Export] public WeaponData[] Weapons;
+
+	// ── Identity / health ─────────────────────────────────────────────────────
 
 	public int  PeerId { get; private set; }
 	public int  Health { get; private set; } = MaxHealth;
 	public bool IsDead => Health <= 0;
 
-	// Movement input — server applies each tick.
-	public Vector2 PendingMoveDir  { get; private set; }
+	// ── Movement / aim input (server reads these) ─────────────────────────────
 
-	// Aim state — server uses for raycasting.
-	public float PendingYaw      { get; private set; }
-	public float PendingPitch    { get; private set; }
-	public bool  PendingFire     { get; private set; }
-	public int   PendingFireTick { get; private set; } = -1;
+	public Vector2 PendingMoveDir    { get; private set; }
+	public float   PendingYaw        { get; private set; }
+	public float   PendingPitch      { get; private set; }
+	public bool    PendingFire       { get; private set; }
+	public int     PendingFireTick   { get; private set; } = -1;
+	public int     PendingWeaponSlot { get; private set; }
 
-	// Local look angles, driven by mouse on the owning client.
+	// ── Weapon state ──────────────────────────────────────────────────────────
+
+	private int  _currentWeaponIndex;
+	private int[] _ammo;
+	private int  _lastFireTick    = -999;
+	private bool _isReloading;
+	private int  _reloadGeneration; // incremented on respawn to cancel pending timers
+
+	public WeaponData CurrentWeapon =>
+		Weapons != null && Weapons.Length > 0 ? Weapons[_currentWeaponIndex] : null;
+
+	public int  CurrentAmmo   => _ammo != null && _ammo.Length > _currentWeaponIndex ? _ammo[_currentWeaponIndex] : 0;
+	public bool IsReloading   => _isReloading;
+
+	// ── Look angles (local player only) ───────────────────────────────────────
+
 	private float _yaw;
 	private float _pitch;
 
-	// Client-side prediction state.
+	// ── Prediction / reconciliation ───────────────────────────────────────────
+
 	private readonly Dictionary<int, Vector2> _inputHistory = new();
 	private Vector3 _serverPosition;
 	private int     _lastServerTick;
 	private int     _lastReconciledTick;
 
-	// Remote player interpolation state (includes yaw for rotation).
+	// ── Remote interpolation ──────────────────────────────────────────────────
+
 	private readonly record struct Snapshot(int Tick, Vector3 Position, float Yaw);
 	private readonly List<Snapshot> _snapshots = new();
 
-	// Camera bob state (local player only).
+	// ── Camera bob ────────────────────────────────────────────────────────────
+
 	private float _bobTimer;
 	private float _bobOffset;
+
+	// ── Lifecycle ─────────────────────────────────────────────────────────────
 
 	public override void _EnterTree()
 	{
@@ -71,14 +98,23 @@ public partial class Player : CharacterBody3D
 		_fpArms = GetNode<MeshInstance3D>("Camera3D/FPArms");
 
 		var isLocal = PeerId == NetworkManager.Instance.LocalPeerId;
-
-		_camera.Current  = isLocal;
-		_tpBody.Visible  = !isLocal; // TP capsule hidden for local player
-		_fpArms.Visible  = isLocal;  // FP arms only for local player
+		_camera.Current = isLocal;
+		_tpBody.Visible = !isLocal;
+		_fpArms.Visible = isLocal;
 
 		if (isLocal)
 			Input.MouseMode = Input.MouseModeEnum.Captured;
+
+		// Use code-defined defaults if no weapons assigned in the inspector.
+		if (Weapons == null || Weapons.Length == 0)
+			Weapons = CreateDefaultWeapons();
+
+		_ammo = new int[Weapons.Length];
+		for (var i = 0; i < Weapons.Length; i++)
+			_ammo[i] = Weapons[i].MaxAmmo;
 	}
+
+	// ── Input ─────────────────────────────────────────────────────────────────
 
 	public override void _Input(InputEvent @event)
 	{
@@ -96,41 +132,46 @@ public partial class Player : CharacterBody3D
 			Input.MouseMode = Input.MouseModeEnum.Visible;
 	}
 
+	// ── Per-frame ─────────────────────────────────────────────────────────────
+
 	public override void _PhysicsProcess(double delta)
 	{
 		if (PeerId != NetworkManager.Instance.LocalPeerId) return;
 		if (IsDead) return;
 
-		var tick    = TickSystem.Instance.CurrentTick;
-		var rawDir  = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
-		var fire    = Input.IsMouseButtonPressed(MouseButton.Left);
+		var tick   = TickSystem.Instance.CurrentTick;
+		var rawDir = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
+		var fire   = Input.IsMouseButtonPressed(MouseButton.Left);
 
-		// Apply look rotation locally for immediate feedback.
+		var weaponSlot = _currentWeaponIndex;
+		if      (Input.IsKeyPressed(Key.Key1)) weaponSlot = 0;
+		else if (Input.IsKeyPressed(Key.Key2)) weaponSlot = 1;
+
 		Rotation         = Rotation with { Y = Mathf.DegToRad(_yaw) };
 		_camera.Rotation = _camera.Rotation with { X = Mathf.DegToRad(_pitch) };
 
-		// Rotate movement into world space so forward always matches facing direction.
 		var worldDir3 = new Vector3(rawDir.X, 0f, rawDir.Y).Rotated(Vector3.Up, Mathf.DegToRad(_yaw));
 		var moveDir   = new Vector2(worldDir3.X, worldDir3.Z);
 
 		if (NetworkManager.Instance.IsServer)
 		{
-			PendingMoveDir = moveDir;
-			PendingYaw     = _yaw;
-			PendingPitch   = _pitch;
-			PendingFire    = fire;
+			PendingMoveDir    = moveDir;
+			PendingYaw        = _yaw;
+			PendingPitch      = _pitch;
+			PendingFire       = fire;
+			PendingWeaponSlot = weaponSlot;
 		}
 		else
 		{
 			Reconcile(tick);
 
-			_inputHistory[tick] = moveDir; // stored world-space — replay needs no yaw
+			_inputHistory[tick] = moveDir;
 			TrimInputHistory(tick);
 
 			Velocity = new Vector3(moveDir.X, 0f, moveDir.Y) * Speed;
 			MoveAndSlide();
 
-			RpcId(1, MethodName.ServerReceiveInput, tick, moveDir, _yaw, _pitch, fire);
+			RpcId(1, MethodName.ServerReceiveInput, tick, moveDir, _yaw, _pitch, fire, weaponSlot);
 		}
 	}
 
@@ -144,10 +185,22 @@ public partial class Player : CharacterBody3D
 		InterpolatePosition();
 	}
 
-	// Called by GameServer each physics tick (server-side only).
+	// ── Server-side logic ─────────────────────────────────────────────────────
+
+	// Called by GameServer each physics tick.
 	public void ServerTick()
 	{
 		if (IsDead) return;
+
+		// Weapon switch — not while reloading.
+		if (PendingWeaponSlot != _currentWeaponIndex
+		    && Weapons != null && PendingWeaponSlot < Weapons.Length
+		    && !_isReloading)
+		{
+			_currentWeaponIndex = PendingWeaponSlot;
+			Rpc(MethodName.ClientSyncWeapon, _currentWeaponIndex, _ammo[_currentWeaponIndex]);
+		}
+
 		Rotation = Rotation with { Y = Mathf.DegToRad(PendingYaw) };
 		Velocity = new Vector3(PendingMoveDir.X, 0f, PendingMoveDir.Y) * Speed;
 		MoveAndSlide();
@@ -155,7 +208,26 @@ public partial class Player : CharacterBody3D
 		// PendingFire intentionally not cleared — GameServer reads it after ServerTick.
 	}
 
-	// Called by GameServer (server-side only) when a shot connects with this player.
+	/// <summary>Returns true if fire rate, ammo, and reload state all allow firing.</summary>
+	public bool FireRateOk(int tick)
+	{
+		if (CurrentWeapon == null || _isReloading || _ammo[_currentWeaponIndex] <= 0) return false;
+		var interval = Mathf.Max(1, Mathf.RoundToInt(TickSystem.TickRate / CurrentWeapon.FireRateHz));
+		return tick - _lastFireTick >= interval;
+	}
+
+	/// <summary>Called by GameServer after a confirmed shot. Consumes ammo and triggers reload.</summary>
+	public void ConsumeAmmo(int tick)
+	{
+		_lastFireTick                  = tick;
+		_ammo[_currentWeaponIndex]     = Mathf.Max(0, _ammo[_currentWeaponIndex] - 1);
+		Rpc(MethodName.ClientSyncAmmo, _currentWeaponIndex, _ammo[_currentWeaponIndex]);
+
+		if (_ammo[_currentWeaponIndex] == 0)
+			StartReload();
+	}
+
+	// Called by GameServer when a shot connects with this player.
 	public void TakeDamage(int amount)
 	{
 		if (IsDead) return;
@@ -165,13 +237,23 @@ public partial class Player : CharacterBody3D
 			Rpc(MethodName.ClientHandleDeath);
 	}
 
-	// Called by GameServer (server-side only) after the respawn timer expires.
+	// Called by GameServer after the respawn timer expires.
 	public void Respawn(Vector3 spawnPosition)
 	{
-		Health   = MaxHealth;
-		Position = spawnPosition;
+		_reloadGeneration++; // cancel any pending reload timer
+		_isReloading        = false;
+		_currentWeaponIndex = 0;
+		Health              = MaxHealth;
+		Position            = spawnPosition;
+
+		if (_ammo != null && Weapons != null)
+			for (var i = 0; i < _ammo.Length; i++)
+				_ammo[i] = Weapons[i].MaxAmmo;
+
 		Rpc(MethodName.ClientSyncHealth, Health);
 		Rpc(MethodName.ClientHandleRespawn, spawnPosition);
+		Rpc(MethodName.ClientSyncWeapon, _currentWeaponIndex, _ammo?[_currentWeaponIndex] ?? 0);
+		Rpc(MethodName.ClientSyncReloading, false);
 	}
 
 	// Called on all peers by GameServer.ClientReceiveState each tick.
@@ -194,13 +276,14 @@ public partial class Player : CharacterBody3D
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
 		TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
-	private void ServerReceiveInput(int tick, Vector2 moveDir, float yaw, float pitch, bool fire)
+	private void ServerReceiveInput(int tick, Vector2 moveDir, float yaw, float pitch, bool fire, int weaponSlot)
 	{
-		PendingMoveDir  = moveDir;
-		PendingYaw      = yaw;
-		PendingPitch    = pitch;
-		PendingFire     = fire;
-		PendingFireTick = fire ? tick : -1;
+		PendingMoveDir    = moveDir;
+		PendingYaw        = yaw;
+		PendingPitch      = pitch;
+		PendingFire       = fire;
+		PendingFireTick   = fire ? tick : -1;
+		PendingWeaponSlot = weaponSlot;
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
@@ -208,6 +291,30 @@ public partial class Player : CharacterBody3D
 	private void ClientSyncHealth(int health)
 	{
 		Health = health;
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientSyncAmmo(int weaponIndex, int ammo)
+	{
+		if (_ammo != null && weaponIndex < _ammo.Length)
+			_ammo[weaponIndex] = ammo;
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientSyncWeapon(int weaponIndex, int ammo)
+	{
+		_currentWeaponIndex = weaponIndex;
+		if (_ammo != null && weaponIndex < _ammo.Length)
+			_ammo[weaponIndex] = ammo;
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ClientSyncReloading(bool reloading)
+	{
+		_isReloading = reloading;
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
@@ -229,6 +336,25 @@ public partial class Player : CharacterBody3D
 	}
 
 	// ── Private helpers ───────────────────────────────────────────────────────
+
+	private void StartReload()
+	{
+		if (_isReloading || CurrentWeapon == null) return;
+		_isReloading = true;
+		var generation = ++_reloadGeneration;
+		Rpc(MethodName.ClientSyncReloading, true);
+
+		var timer = GetTree().CreateTimer(CurrentWeapon.ReloadTime);
+		timer.Timeout += () =>
+		{
+			if (!IsInstanceValid(this))          return;
+			if (_reloadGeneration != generation) return; // cancelled by respawn
+			_isReloading                   = false;
+			_ammo[_currentWeaponIndex]     = CurrentWeapon.MaxAmmo;
+			Rpc(MethodName.ClientSyncAmmo,      _currentWeaponIndex, _ammo[_currentWeaponIndex]);
+			Rpc(MethodName.ClientSyncReloading, false);
+		};
+	}
 
 	private void InterpolatePosition()
 	{
@@ -254,7 +380,6 @@ public partial class Player : CharacterBody3D
 		var t = (float)(renderTick - from.Value.Tick) / (to.Value.Tick - from.Value.Tick);
 		Position = from.Value.Position.Lerp(to.Value.Position, t);
 
-		// Interpolate yaw so remote players face the right direction.
 		var yawRad = Mathf.LerpAngle(
 			Mathf.DegToRad(from.Value.Yaw),
 			Mathf.DegToRad(to.Value.Yaw),
@@ -306,4 +431,10 @@ public partial class Player : CharacterBody3D
 		foreach (var key in toRemove)
 			_inputHistory.Remove(key);
 	}
+
+	private static WeaponData[] CreateDefaultWeapons() => new[]
+	{
+		new WeaponData { DisplayName = "Pistol", Damage = 25, FireRateHz = 3f,   MaxAmmo = 12, ReloadTime = 1.2f },
+		new WeaponData { DisplayName = "Rifle",  Damage = 34, FireRateHz = 1.5f, MaxAmmo = 8,  ReloadTime = 2f   },
+	};
 }

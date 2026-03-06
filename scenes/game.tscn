@@ -67,13 +67,14 @@ spawn_path = NodePath("..")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=400000001]
 
-[node name="GameHUD" type="Control" parent="HUD" unique_id=400000002 node_paths=PackedStringArray("HealthLabel", "HitMarker", "KillFeedLabel", "OverlayLabel", "ScoreLabel", "PlayerContainer", "GameServer", "GameMode")]
+[node name="GameHUD" type="Control" parent="HUD" unique_id=400000002 node_paths=PackedStringArray("HealthLabel", "AmmoLabel", "HitMarker", "KillFeedLabel", "OverlayLabel", "ScoreLabel", "PlayerContainer", "GameServer", "GameMode")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("3_gamehud")
 HealthLabel = NodePath("HealthLabel")
+AmmoLabel = NodePath("AmmoLabel")
 HitMarker = NodePath("Crosshair/HitMarker")
 KillFeedLabel = NodePath("KillFeedLabel")
 OverlayLabel = NodePath("OverlayLabel")
@@ -117,6 +118,20 @@ offset_right = 200.0
 offset_bottom = -12.0
 grow_vertical = 0
 text = "HP  100 / 100"
+
+[node name="AmmoLabel" type="Label" parent="HUD/GameHUD" unique_id=400000010]
+layout_mode = 1
+anchors_preset = 4
+anchor_left = 0.0
+anchor_top = 1.0
+anchor_right = 0.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -68.0
+offset_right = 280.0
+offset_bottom = -42.0
+grow_vertical = 0
+text = "Pistol  12 / 12"
 
 [node name="KillFeedLabel" type="Label" parent="HUD/GameHUD" unique_id=400000007]
 layout_mode = 1

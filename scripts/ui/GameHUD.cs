@@ -8,6 +8,7 @@ namespace MultiplayerTesting.UI;
 public partial class GameHUD : Control
 {
 	[Export] public Label      HealthLabel;
+	[Export] public Label      AmmoLabel;
 	[Export] public Label      HitMarker;
 	[Export] public Label      KillFeedLabel;
 	[Export] public Label      OverlayLabel;
@@ -135,6 +136,13 @@ public partial class GameHUD : Control
 	{
 		if (_localPlayer == null || !IsInstanceValid(_localPlayer)) return;
 		HealthLabel.Text = $"HP  {_localPlayer.Health} / {Player.MaxHealth}";
+
+		var weapon = _localPlayer.CurrentWeapon;
+		if (weapon != null && AmmoLabel != null)
+		{
+			var suffix = _localPlayer.IsReloading ? "  RELOADING" : "";
+			AmmoLabel.Text = $"{weapon.DisplayName}  {_localPlayer.CurrentAmmo} / {weapon.MaxAmmo}{suffix}";
+		}
 	}
 
 	private void TickTimers(float delta)

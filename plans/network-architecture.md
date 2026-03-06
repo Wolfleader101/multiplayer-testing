@@ -269,7 +269,7 @@ Don't use Godot's `peer_id` as your in-game player identifier. Wrap it in a `Gam
 | 13    | HUD — crosshair, health, hit marker, kill feed           | ✅ Complete |
 | 14    | Lobby browser (Steam)                                    | ✅ Complete |
 | 15    | Player model & animations                                | ✅ Complete |
-| 16    | Weapon system — multiple weapons, ammo, reload           | 🔲 Planned  |
+| 16    | Weapon system — multiple weapons, ammo, reload           | ✅ Complete |
 | 17    | Game mode — round logic, scoring, win conditions         | ✅ Complete |
 | 18    | Map — proper level replacing test scene                  | 🔲 Planned  |
 | 19    | Audio — footsteps, gunshots, hit sounds, ambient         | 🔲 Planned  |

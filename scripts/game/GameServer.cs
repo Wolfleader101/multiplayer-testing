@@ -14,7 +14,6 @@ public partial class GameServer : Node
 
 	private const int InterpolationDelayTicks = 2;
 	private const int MaxRewindTicks          = 16; // ~533 ms at 30 Hz
-	private const int HitscanDamage           = 34; // 3 shots to kill
 
 	private static readonly Vector3[] SpawnPositions =
 	{
@@ -25,10 +24,10 @@ public partial class GameServer : Node
 	};
 
 	// Tick → (peerId → position) snapshot of all players after each server tick.
-	private readonly Dictionary<int, Dictionary<int, Vector3>> _worldHistory = new();
+	private readonly Godot.Collections.Dictionary<int, Godot.Collections.Dictionary<int, Vector3>> _worldHistory = new();
 
 	// Records which spawn point each peer was assigned.
-	private readonly Dictionary<int, int> _spawnIndices = new();
+	private readonly Godot.Collections.Dictionary<int, int> _spawnIndices = new();
 
 	// Emitted client-side (all peers) when any shot connects with a player.
 	[Signal] public delegate void HitConfirmedEventHandler(int shooterPeerId, int targetPeerId, Vector3 hitPosition);
@@ -100,7 +99,7 @@ public partial class GameServer : Node
 
 	private void RecordSnapshot(int tick)
 	{
-		var snapshot = new Dictionary<int, Vector3>();
+		var snapshot = new Godot.Collections.Dictionary<int, Vector3>();
 		foreach (var child in PlayerContainer.GetChildren())
 			if (child is Player p) snapshot[p.PeerId] = p.Position;
 
@@ -114,7 +113,7 @@ public partial class GameServer : Node
 			_worldHistory.Remove(key);
 	}
 
-	private Dictionary<int, Vector3> FindSnapshot(int targetTick)
+	private Godot.Collections.Dictionary<int, Vector3> FindSnapshot(int targetTick)
 	{
 		if (_worldHistory.TryGetValue(targetTick, out var exact)) return exact;
 
@@ -122,12 +121,19 @@ public partial class GameServer : Node
 		foreach (var key in _worldHistory.Keys)
 			if (key <= targetTick && key > bestTick) bestTick = key;
 
-		return bestTick >= 0 ? _worldHistory[bestTick] : new Dictionary<int, Vector3>();
+		return bestTick >= 0 ? _worldHistory[bestTick] : new Godot.Collections.Dictionary<int, Vector3>();
 	}
 
 	private void ProcessFire(Player shooter)
 	{
 		if (GameMode != null && !GameMode.CanFire) return;
+
+		var currentTick = TickSystem.Instance.CurrentTick;
+		if (!shooter.FireRateOk(currentTick)) return;
+
+		// Consume ammo immediately — shot is fired regardless of whether it hits.
+		shooter.ConsumeAmmo(currentTick);
+
 		var yawRad   = Mathf.DegToRad(shooter.PendingYaw);
 		var pitchRad = Mathf.DegToRad(shooter.PendingPitch);
 
@@ -137,13 +143,12 @@ public partial class GameServer : Node
 			-Mathf.Cos(yawRad) * Mathf.Cos(pitchRad)
 		);
 
-		var currentTick = TickSystem.Instance.CurrentTick;
-		var fireTick    = shooter.PendingFireTick >= 0 ? shooter.PendingFireTick : currentTick;
-		var rewindTick  = Mathf.Max(fireTick - InterpolationDelayTicks, currentTick - MaxRewindTicks);
-		var snapshot    = FindSnapshot(rewindTick);
+		var fireTick   = shooter.PendingFireTick >= 0 ? shooter.PendingFireTick : currentTick;
+		var rewindTick = Mathf.Max(fireTick - InterpolationDelayTicks, currentTick - MaxRewindTicks);
+		var snapshot   = FindSnapshot(rewindTick);
 
 		// Rewind all remote players to historical positions.
-		var saved = new Dictionary<int, Vector3>();
+		var saved = new Godot.Collections.Dictionary<int, Vector3>();
 		foreach (var child in PlayerContainer.GetChildren())
 		{
 			if (child is not Player p || p.PeerId == shooter.PeerId) continue;
@@ -172,7 +177,7 @@ public partial class GameServer : Node
 
 		if (target == null || target.IsDead) return;
 
-		target.TakeDamage(HitscanDamage);
+		target.TakeDamage(shooter.CurrentWeapon?.Damage ?? 25);
 
 		if (target.IsDead)
 		{
