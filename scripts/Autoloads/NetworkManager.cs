@@ -8,80 +8,80 @@ public enum NetworkMode { ENet, Steam }
 
 public partial class NetworkManager : Node
 {
-    public static NetworkManager Instance { get; private set; }
+	public static NetworkManager Instance { get; private set; }
 
-    [Export] public NetworkMode NetworkMode = NetworkMode.ENet;
+	[Export] public NetworkMode NetworkMode = NetworkMode.ENet;
 
-    [Signal] public delegate void HostStartedEventHandler();
-    [Signal] public delegate void PeerConnectedEventHandler(long peerId);
-    [Signal] public delegate void PeerDisconnectedEventHandler(long peerId);
-    [Signal] public delegate void ConnectedToServerEventHandler();
-    [Signal] public delegate void ServerDisconnectedEventHandler();
+	[Signal] public delegate void HostStartedEventHandler();
+	[Signal] public delegate void PeerConnectedEventHandler(long peerId);
+	[Signal] public delegate void PeerDisconnectedEventHandler(long peerId);
+	[Signal] public delegate void ConnectedToServerEventHandler();
+	[Signal] public delegate void ServerDisconnectedEventHandler();
 
-    public bool IsServer => Multiplayer.IsServer();
-    public int LocalPeerId => Multiplayer.GetUniqueId();
+	public bool IsServer => Multiplayer.IsServer();
+	public int LocalPeerId => Multiplayer.GetUniqueId();
 
-    private INetworkPeer _peer;
+	private INetworkPeer _peer;
 
-    public override void _Ready()
-    {
-        Instance = this;
+	public override void _Ready()
+	{
+		Instance = this;
 
-        _peer = NetworkMode switch
-        {
-            NetworkMode.ENet  => new ENetPeer(),
-            NetworkMode.Steam => new SteamPeer(),
-            _                 => throw new ArgumentOutOfRangeException(nameof(NetworkMode))
-        };
-    }
+		_peer = NetworkMode switch
+		{
+			NetworkMode.ENet  => new ENetPeer(),
+			NetworkMode.Steam => new SteamPeer(),
+			_                 => throw new ArgumentOutOfRangeException(nameof(NetworkMode))
+		};
+	}
 
-    public void Host(int maxPlayers = 16)
-    {
-        _peer.Host(maxPlayers);
-        Multiplayer.MultiplayerPeer = _peer.GetPeer();
-        Multiplayer.PeerConnected    += OnPeerConnected;
-        Multiplayer.PeerDisconnected += OnPeerDisconnected;
-        GD.Print($"[NetworkManager] Hosting — peer ID: {LocalPeerId}");
-        EmitSignal(SignalName.HostStarted);
-    }
+	public void Host(int maxPlayers = 16)
+	{
+		_peer.Host(maxPlayers);
+		Multiplayer.MultiplayerPeer = _peer.GetPeer();
+		Multiplayer.PeerConnected    += OnPeerConnected;
+		Multiplayer.PeerDisconnected += OnPeerDisconnected;
+		GD.Print($"[NetworkManager] Hosting — peer ID: {LocalPeerId}");
+		EmitSignal(SignalName.HostStarted);
+	}
 
-    public void Join(string address = "127.0.0.1", int port = 7777)
-    {
-        _peer.Join(address, port);
-        Multiplayer.MultiplayerPeer    = _peer.GetPeer();
-        Multiplayer.ConnectedToServer  += OnConnectedToServer;
-        Multiplayer.ServerDisconnected += OnServerDisconnected;
-        GD.Print($"[NetworkManager] Joining {address}:{port}");
-    }
+	public void Join(string address = "127.0.0.1", int port = 7777)
+	{
+		_peer.Join(address, port);
+		Multiplayer.MultiplayerPeer    = _peer.GetPeer();
+		Multiplayer.ConnectedToServer  += OnConnectedToServer;
+		Multiplayer.ServerDisconnected += OnServerDisconnected;
+		GD.Print($"[NetworkManager] Joining {address}:{port}");
+	}
 
-    public void Disconnect()
-    {
-        _peer.Disconnect();
-        Multiplayer.MultiplayerPeer = null;
-        GD.Print("[NetworkManager] Disconnected");
-    }
+	public void Disconnect()
+	{
+		_peer.Disconnect();
+		Multiplayer.MultiplayerPeer = null;
+		GD.Print("[NetworkManager] Disconnected");
+	}
 
-    private void OnPeerConnected(long peerId)
-    {
-        GD.Print($"[NetworkManager] Peer connected: {peerId}");
-        EmitSignal(SignalName.PeerConnected, peerId);
-    }
+	private void OnPeerConnected(long peerId)
+	{
+		GD.Print($"[NetworkManager] Peer connected: {peerId}");
+		EmitSignal(SignalName.PeerConnected, peerId);
+	}
 
-    private void OnPeerDisconnected(long peerId)
-    {
-        GD.Print($"[NetworkManager] Peer disconnected: {peerId}");
-        EmitSignal(SignalName.PeerDisconnected, peerId);
-    }
+	private void OnPeerDisconnected(long peerId)
+	{
+		GD.Print($"[NetworkManager] Peer disconnected: {peerId}");
+		EmitSignal(SignalName.PeerDisconnected, peerId);
+	}
 
-    private void OnConnectedToServer()
-    {
-        GD.Print($"[NetworkManager] Connected to server — peer ID: {LocalPeerId}");
-        EmitSignal(SignalName.ConnectedToServer);
-    }
+	private void OnConnectedToServer()
+	{
+		GD.Print($"[NetworkManager] Connected to server — peer ID: {LocalPeerId}");
+		EmitSignal(SignalName.ConnectedToServer);
+	}
 
-    private void OnServerDisconnected()
-    {
-        GD.Print("[NetworkManager] Server disconnected");
-        EmitSignal(SignalName.ServerDisconnected);
-    }
+	private void OnServerDisconnected()
+	{
+		GD.Print("[NetworkManager] Server disconnected");
+		EmitSignal(SignalName.ServerDisconnected);
+	}
 }

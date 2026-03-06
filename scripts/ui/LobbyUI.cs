@@ -1,0 +1,72 @@
+using Godot;
+using MultiplayerTesting.Autoloads;
+
+namespace MultiplayerTesting.UI;
+
+public partial class LobbyUI : Control
+{
+	[Export] public Button HostButton;
+	[Export] public Button JoinButton;
+	[Export] public Label StatusLabel;
+
+	public override void _Ready()
+	{
+		var nm = NetworkManager.Instance;
+		nm.HostStarted        += OnHostStarted;
+		nm.PeerConnected      += OnPeerConnected;
+		nm.PeerDisconnected   += OnPeerDisconnected;
+		nm.ConnectedToServer  += OnConnectedToServer;
+		nm.ServerDisconnected += OnServerDisconnected;
+
+		TickSystem.Instance.TickProcessed += OnTickProcessed;
+	}
+
+	public void OnHostButtonPressed()
+	{
+		NetworkManager.Instance.Host();
+		HostButton.Disabled = true;
+		JoinButton.Disabled = true;
+	}
+
+	public void OnJoinButtonPressed()
+	{
+		NetworkManager.Instance.Join();
+		HostButton.Disabled = true;
+		JoinButton.Disabled = true;
+	}
+
+	private void OnHostStarted()
+	{
+		StatusLabel.Text = $"Hosting — Tick: {TickSystem.Instance.CurrentTick}";
+	}
+
+	private void OnConnectedToServer()
+	{
+		StatusLabel.Text = $"Connected — Peer ID: {NetworkManager.Instance.LocalPeerId}";
+	}
+
+	private void OnPeerConnected(long peerId)
+	{
+		StatusLabel.Text = $"Peer {peerId} joined";
+	}
+
+	private void OnPeerDisconnected(long peerId)
+	{
+		StatusLabel.Text = $"Peer {peerId} left";
+	}
+
+	private void OnServerDisconnected()
+	{
+		StatusLabel.Text = "Disconnected";
+		HostButton.Disabled = false;
+		JoinButton.Disabled = false;
+	}
+
+	private void OnTickProcessed(int tick)
+	{
+		var nm = NetworkManager.Instance;
+		if (nm.LocalPeerId <= 0) return;
+		var role = nm.IsServer ? "SERVER" : "CLIENT";
+		StatusLabel.Text = $"[{role}] Peer: {nm.LocalPeerId} | Tick: {tick}";
+	}
+}
