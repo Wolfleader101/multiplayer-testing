@@ -4,50 +4,9 @@
 [ext_resource type="PackedScene" uid="uid://c3player0sc1" path="res://scenes/player.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scripts/ui/GameHUD.cs" id="3_gamehud"]
 [ext_resource type="Script" path="res://scripts/game/GameMode.cs" id="4_gamemode"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yqjtg"]
-albedo_color = Color(0.037344847, 0.122913636, 0.15971479, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_ground"]
-material = SubResource("StandardMaterial3D_yqjtg")
-size = Vector3(20, 0.2, 20)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(20, 0.2, 20)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lnu2h"]
-albedo_color = Color(0.2658797, 0.5160744, 0.6369632, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_wall"]
-material = SubResource("StandardMaterial3D_lnu2h")
-size = Vector3(6, 3, 0.4)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_wall"]
-size = Vector3(6, 3, 0.4)
+[ext_resource type="PackedScene" path="res://scenes/map.tscn" id="5_map"]
 
 [node name="Game" type="Node3D" unique_id=104949166]
-
-[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=791470744]
-transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 10, 0)
-light_energy = 1.2
-
-[node name="Ground" type="StaticBody3D" parent="." unique_id=804996089]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground" unique_id=2136038945]
-mesh = SubResource("BoxMesh_ground")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground" unique_id=1109169809]
-shape = SubResource("BoxShape3D_ground")
-
-[node name="Wall" type="StaticBody3D" parent="." unique_id=300000001]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -4)
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Wall" unique_id=300000002]
-mesh = SubResource("BoxMesh_wall")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Wall" unique_id=300000003]
-shape = SubResource("BoxShape3D_wall")
 
 [node name="GameMode" type="Node" parent="." unique_id=500000010 node_paths=PackedStringArray("GameServer")]
 script = ExtResource("4_gamemode")
@@ -56,6 +15,8 @@ GameServer = NodePath("../GameServer")
 [node name="GameServer" type="Node" parent="." unique_id=2119806456 node_paths=PackedStringArray("PlayerContainer", "GameMode")]
 script = ExtResource("1_gamesrv")
 PlayerScene = ExtResource("2_player")
+LevelScene = ExtResource("5_map")
+MapName = "arena"
 PlayerContainer = NodePath("../PlayerContainer")
 GameMode = NodePath("../GameMode")
 

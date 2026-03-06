@@ -271,7 +271,7 @@ Don't use Godot's `peer_id` as your in-game player identifier. Wrap it in a `Gam
 | 15    | Player model & animations                                | ✅ Complete |
 | 16    | Weapon system — multiple weapons, ammo, reload           | ✅ Complete |
 | 17    | Game mode — round logic, scoring, win conditions         | ✅ Complete |
-| 18    | Map — proper level replacing test scene                  | 🔲 Planned  |
+| 18    | Map — proper level replacing test scene                  | ✅ Complete |
 | 19    | Audio — footsteps, gunshots, hit sounds, ambient         | 🔲 Planned  |
 | 20    | Visual effects — muzzle flash, impact particles, death   | 🔲 Planned  |
 | 21    | Reconnection handling                                    | 🔲 Planned  |

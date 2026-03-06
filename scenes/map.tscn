@@ -1,0 +1,139 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_floor"]
+albedo_color = Color(0.04, 0.10, 0.13, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_wall"]
+albedo_color = Color(0.35, 0.35, 0.38, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_cover"]
+albedo_color = Color(0.42, 0.38, 0.28, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+material = SubResource("Mat_floor")
+size = Vector3(40, 0.2, 40)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(40, 0.2, 40)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wallNS"]
+material = SubResource("Mat_wall")
+size = Vector3(42, 3, 0.6)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wallNS"]
+size = Vector3(42, 3, 0.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wallEW"]
+material = SubResource("Mat_wall")
+size = Vector3(0.6, 3, 40)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wallEW"]
+size = Vector3(0.6, 3, 40)
+
+[sub_resource type="BoxMesh" id="BoxMesh_cover"]
+material = SubResource("Mat_cover")
+size = Vector3(2, 2, 5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cover"]
+size = Vector3(2, 2, 5)
+
+[node name="Map" type="Node3D"]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 10, 0)
+light_energy = 1.2
+
+[node name="Ground" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("BoxMesh_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("BoxShape3D_ground")
+
+[node name="WallNorth" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -20.3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WallNorth"]
+mesh = SubResource("BoxMesh_wallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallNorth"]
+shape = SubResource("BoxShape3D_wallNS")
+
+[node name="WallSouth" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 20.3)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WallSouth"]
+mesh = SubResource("BoxMesh_wallNS")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallSouth"]
+shape = SubResource("BoxShape3D_wallNS")
+
+[node name="WallEast" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.3, 1.5, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WallEast"]
+mesh = SubResource("BoxMesh_wallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallEast"]
+shape = SubResource("BoxShape3D_wallEW")
+
+[node name="WallWest" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20.3, 1.5, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WallWest"]
+mesh = SubResource("BoxMesh_wallEW")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallWest"]
+shape = SubResource("BoxShape3D_wallEW")
+
+[node name="Cover_NE" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1, -6)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Cover_NE"]
+mesh = SubResource("BoxMesh_cover")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cover_NE"]
+shape = SubResource("BoxShape3D_cover")
+
+[node name="Cover_NW" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1, -6)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Cover_NW"]
+mesh = SubResource("BoxMesh_cover")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cover_NW"]
+shape = SubResource("BoxShape3D_cover")
+
+[node name="Cover_SE" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1, 6)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Cover_SE"]
+mesh = SubResource("BoxMesh_cover")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cover_SE"]
+shape = SubResource("BoxShape3D_cover")
+
+[node name="Cover_SW" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1, 6)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Cover_SW"]
+mesh = SubResource("BoxMesh_cover")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cover_SW"]
+shape = SubResource("BoxShape3D_cover")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
+
+[node name="Spawn_SE" type="Marker3D" parent="SpawnPoints" groups=["spawn_point"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 1, 16)
+
+[node name="Spawn_SW" type="Marker3D" parent="SpawnPoints" groups=["spawn_point"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 1, 16)
+
+[node name="Spawn_NE" type="Marker3D" parent="SpawnPoints" groups=["spawn_point"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 1, -16)
+
+[node name="Spawn_NW" type="Marker3D" parent="SpawnPoints" groups=["spawn_point"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 1, -16)

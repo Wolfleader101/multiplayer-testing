@@ -8,6 +8,7 @@ namespace MultiplayerTesting.Game;
 public partial class GameServer : Node
 {
 	[Export] public PackedScene PlayerScene;
+	[Export] public PackedScene LevelScene;
 	[Export] public Node3D      PlayerContainer;
 	[Export] public GameMode    GameMode;
 	[Export] public string      MapName = "test_map";
@@ -15,7 +16,8 @@ public partial class GameServer : Node
 	private const int InterpolationDelayTicks = 2;
 	private const int MaxRewindTicks          = 16; // ~533 ms at 30 Hz
 
-	private static readonly Vector3[] SpawnPositions =
+	// Fallback spawn positions used when the level has no "spawn_point" group nodes.
+	private static readonly Vector3[] FallbackSpawnPositions =
 	{
 		new(0f, 1f,  4f),
 		new(4f, 1f, -4f),
@@ -41,6 +43,10 @@ public partial class GameServer : Node
 		spawner.ClearSpawnableScenes();
 		spawner.AddSpawnableScene(PlayerScene.ResourcePath);
 
+		// Load the level on all peers — world geometry must be present everywhere.
+		if (LevelScene != null)
+			CallDeferred(MethodName.LoadLevel);
+
 		if (!NetworkManager.Instance.IsServer)
 		{
 			SetPhysicsProcess(false);
@@ -53,6 +59,12 @@ public partial class GameServer : Node
 		NetworkManager.Instance.UpdateLobbyData("map", MapName);
 
 		CallDeferred(MethodName.SpawnServerPlayer);
+	}
+
+	private void LoadLevel()
+	{
+		var level = LevelScene.Instantiate<Node>();
+		GetParent().AddChild(level);
 	}
 
 	public override void _PhysicsProcess(double delta)
@@ -160,7 +172,8 @@ public partial class GameServer : Node
 		var origin     = shooter.GlobalPosition + Vector3.Up * 1.6f;
 		var spaceState = PlayerContainer.GetWorld3D().DirectSpaceState;
 		var exclude    = new Array<Rid> { shooter.GetRid() };
-		var query      = PhysicsRayQueryParameters3D.Create(origin, origin + aimDir * 100f, exclude: exclude);
+		// Collision mask 3 = layer 1 (world geometry) + layer 2 (players).
+		var query      = PhysicsRayQueryParameters3D.Create(origin, origin + aimDir * 100f, 3u, exclude);
 		var result     = spaceState.IntersectRay(query);
 
 		// Restore remote players before any further processing.
@@ -222,7 +235,7 @@ public partial class GameServer : Node
 		if (player == null) return;
 
 		var spawnIndex = _spawnIndices.GetValueOrDefault(peerId, 0);
-		player.Respawn(SpawnPositions[spawnIndex % SpawnPositions.Length]);
+		player.Respawn(GetSpawnPosition(spawnIndex));
 		GD.Print($"[GameServer] Respawned peer {peerId}");
 	}
 
@@ -233,8 +246,19 @@ public partial class GameServer : Node
 		{
 			if (child is not Player player) continue;
 			var spawnIndex = _spawnIndices.GetValueOrDefault(player.PeerId, 0);
-			player.Respawn(SpawnPositions[spawnIndex % SpawnPositions.Length]);
+			player.Respawn(GetSpawnPosition(spawnIndex));
 		}
+	}
+
+	// ── Spawn position ────────────────────────────────────────────────────────
+
+	private Vector3 GetSpawnPosition(int index)
+	{
+		var points = GetTree().GetNodesInGroup("spawn_point");
+		if (points.Count > 0 && points[index % points.Count] is Marker3D marker)
+			return marker.GlobalPosition;
+
+		return FallbackSpawnPositions[index % FallbackSpawnPositions.Length];
 	}
 
 	// ── Spawn / despawn ───────────────────────────────────────────────────────
@@ -255,7 +279,7 @@ public partial class GameServer : Node
 		var player = PlayerScene.Instantiate<Player>();
 		player.Name = peerId.ToString();
 		PlayerContainer.AddChild(player);
-		player.Position = SpawnPositions[spawnIndex % SpawnPositions.Length];
+		player.Position = GetSpawnPosition(spawnIndex);
 
 		GD.Print($"[GameServer] Spawned peer {peerId} at spawn {spawnIndex}");
 	}
