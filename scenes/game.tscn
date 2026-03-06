@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/ui/GameHUD.cs" id="3_gamehud"]
 [ext_resource type="Script" path="res://scripts/game/GameMode.cs" id="4_gamemode"]
 [ext_resource type="PackedScene" path="res://scenes/map.tscn" id="5_map"]
+[ext_resource type="Script" path="res://scripts/vfx/VfxManager.cs" id="6_vfx"]
 
 [node name="Game" type="Node3D" unique_id=104949166]
 
@@ -25,6 +26,11 @@ GameMode = NodePath("../GameMode")
 [node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="PlayerContainer" unique_id=1676465277]
 _spawnable_scenes = PackedStringArray("uid://c3player0sc1")
 spawn_path = NodePath("..")
+
+[node name="VfxManager" type="Node3D" parent="." unique_id=700000001 node_paths=PackedStringArray("GameServer", "PlayerContainer")]
+script = ExtResource("6_vfx")
+GameServer = NodePath("../GameServer")
+PlayerContainer = NodePath("../PlayerContainer")
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=400000001]
 
