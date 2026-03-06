@@ -14,6 +14,7 @@ script = ExtResource("1_0f027")
 PlayerScene = ExtResource("2_2c62f")
 HostButton = NodePath("Control/HostButton")
 JoinButton = NodePath("Control/JoinButton")
+NetworkMode = 1
 
 [node name="Control" type="Control" parent="." unique_id=1370759853]
 layout_mode = 3
