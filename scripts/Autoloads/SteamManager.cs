@@ -21,6 +21,7 @@ public partial class SteamManager : Node
 	{
 		var result = Steam.SteamInitEx(false, AppId);
 
+		
 		IsSteamInitialized = result.Status == SteamInitExStatus.SteamworksActive;
 		
 		if (!IsSteamInitialized)
@@ -30,6 +31,8 @@ public partial class SteamManager : Node
 		}
 
 		GD.Print("Steam initialized. User: ", Steam.GetPersonaName());
+		
+		Steam.InitRelayNetworkAccess();
 	}
 
 	public override void _Process(double delta)

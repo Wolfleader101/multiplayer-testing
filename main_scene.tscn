@@ -1,3 +1,62 @@
 [gd_scene format=3 uid="uid://cuxjdkrh3krbl"]
 
-[node name="Node3D" type="Node3D" unique_id=1187826508]
+[ext_resource type="Script" uid="uid://d2mu8ehg25q3c" path="res://scripts/Autoloads/NetworkManager.cs" id="1_0f027"]
+[ext_resource type="PackedScene" uid="uid://ds64dsj5ysn3c" path="res://player.tscn" id="2_2c62f"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2c62f"]
+albedo_color = Color(0.18116227, 0.17456725, 0.21115804, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_2c62f"]
+material = SubResource("StandardMaterial3D_2c62f")
+
+[node name="Main" type="Node3D" unique_id=1187826508 node_paths=PackedStringArray("HostButton", "JoinButton")]
+script = ExtResource("1_0f027")
+PlayerScene = ExtResource("2_2c62f")
+HostButton = NodePath("Control/HostButton")
+JoinButton = NodePath("Control/JoinButton")
+
+[node name="Control" type="Control" parent="." unique_id=1370759853]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="HostButton" type="Button" parent="Control" unique_id=1001004476]
+layout_mode = 0
+offset_right = 51.0
+offset_bottom = 31.0
+text = "HOST"
+
+[node name="JoinButton" type="Button" parent="Control" unique_id=1444617611]
+layout_mode = 0
+offset_left = 51.0
+offset_right = 102.0
+offset_bottom = 31.0
+disabled = true
+text = "JOIN"
+
+[node name="LobbyId" type="LineEdit" parent="Control" unique_id=563035884]
+layout_mode = 0
+offset_left = 1.0
+offset_top = 32.0
+offset_right = 103.0
+offset_bottom = 63.0
+placeholder_text = "Lobby Id"
+
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="." unique_id=1476403116]
+_spawnable_scenes = PackedStringArray("uid://ds64dsj5ysn3c")
+spawn_path = NodePath("..")
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1147216994]
+transform = Transform3D(1, 0, 0, 0, 0.85609573, 0.5168173, 0, -0.5168173, 0.85609573, 0, 2.692615, 8.563339)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=350273867]
+transform = Transform3D(10, 0, 0, 0, 0.5, 0, 0, 0, 10, 0, -2, 0)
+mesh = SubResource("BoxMesh_2c62f")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=153715971]
+transform = Transform3D(1, 0, 0, 0, 0.85609573, 0.5168173, 0, -0.5168173, 0.85609573, 0, 7.4402766, 8.563339)
+
+[connection signal="pressed" from="Control/HostButton" to="." method="OnHostButtonPressed"]
+[connection signal="pressed" from="Control/JoinButton" to="." method="OnJoinButtonPressed"]
+[connection signal="text_changed" from="Control/LobbyId" to="." method="OnIdPromptTextChanged"]

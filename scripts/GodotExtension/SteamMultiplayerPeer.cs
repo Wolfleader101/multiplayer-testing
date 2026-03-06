@@ -23,14 +23,19 @@ public sealed partial class SteamMultiplayerPeer : MultiplayerPeerExtension
         _classReference = ClassDB.Instantiate(stringName).AsGodotObject();
     }
 
-    public Error CreateHost(ushort port, Array options)
+    public Error CreateHost(ushort port = 0)
     {
-        return _classReference.Call(Methods.CreateHost, port, options).As<Error>();
+        return _classReference.Call(Methods.CreateHost, port).As<Error>();
     }
 
-    public Error CreateClient(ulong steamId, ushort port, Array options)
+    public Error CreateClient(ulong steamId, ushort port = 0)
     {
-        return _classReference.Call(Methods.CreateClient, steamId, port, options).As<Error>();
+        return _classReference.Call(Methods.CreateClient, steamId, port).As<Error>();
+    }
+
+    public void SetServerRelay(bool pEnable)
+    {
+        _classReference.CallDeferred(Methods.SetServerRelay, pEnable);
     }
 
     public override ConnectionStatus _GetConnectionStatus()
@@ -138,6 +143,9 @@ public sealed partial class SteamMultiplayerPeer : MultiplayerPeerExtension
         _classReference.Call(Methods.SetTargetPeer, pPeer);
     }
 
+
+    
+
     private static class Methods
     {
         public static readonly StringName CreateHost = new("create_host");
@@ -163,5 +171,7 @@ public sealed partial class SteamMultiplayerPeer : MultiplayerPeerExtension
         public static readonly StringName PutPacketScript = new("put_packet_script");
         public static readonly StringName SetRefuseNewConnections = new("set_refuse_new_connections");
         public static readonly StringName SetTargetPeer = new("set_target_peer");
+        public static readonly StringName SetServerRelay = new("set_server_relay");
+        public static readonly StringName GetServerRelay = new("get_server_relay");
     }
 }
