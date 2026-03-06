@@ -15,10 +15,13 @@ public partial class Player : CharacterBody3D
 	private const int   InterpolationDelayTicks = 2;
 	private const int   SnapshotBufferSize = 32;
 	public  const int   MaxHealth          = 100;
-	private const int   Damage             = 34; // 3 shots to kill
+	private const float CameraHeight       = 1.6f;
+	private const float BobFrequency       = 9f;
+	private const float BobAmplitude       = 0.03f;
 
 	private Camera3D       _camera;
-	private MeshInstance3D _mesh;
+	private MeshInstance3D _tpBody;  // third-person capsule — visible to others, hidden for local player
+	private MeshInstance3D _fpArms;  // first-person placeholder — visible only to local player
 
 	public int  PeerId { get; private set; }
 	public int  Health { get; private set; } = MaxHealth;
@@ -43,9 +46,13 @@ public partial class Player : CharacterBody3D
 	private int     _lastServerTick;
 	private int     _lastReconciledTick;
 
-	// Remote player interpolation state.
-	private readonly record struct Snapshot(int Tick, Vector3 Position);
+	// Remote player interpolation state (includes yaw for rotation).
+	private readonly record struct Snapshot(int Tick, Vector3 Position, float Yaw);
 	private readonly List<Snapshot> _snapshots = new();
+
+	// Camera bob state (local player only).
+	private float _bobTimer;
+	private float _bobOffset;
 
 	public override void _EnterTree()
 	{
@@ -60,11 +67,16 @@ public partial class Player : CharacterBody3D
 	public override void _Ready()
 	{
 		_camera = GetNode<Camera3D>("Camera3D");
-		_mesh   = GetNode<MeshInstance3D>("MeshInstance3D");
+		_tpBody = GetNode<MeshInstance3D>("TPBody");
+		_fpArms = GetNode<MeshInstance3D>("Camera3D/FPArms");
 
-		_camera.Current = PeerId == NetworkManager.Instance.LocalPeerId;
+		var isLocal = PeerId == NetworkManager.Instance.LocalPeerId;
 
-		if (PeerId == NetworkManager.Instance.LocalPeerId)
+		_camera.Current  = isLocal;
+		_tpBody.Visible  = !isLocal; // TP capsule hidden for local player
+		_fpArms.Visible  = isLocal;  // FP arms only for local player
+
+		if (isLocal)
 			Input.MouseMode = Input.MouseModeEnum.Captured;
 	}
 
@@ -122,6 +134,16 @@ public partial class Player : CharacterBody3D
 		}
 	}
 
+	public override void _Process(double delta)
+	{
+		if (PeerId == NetworkManager.Instance.LocalPeerId)
+		{
+			UpdateCameraBob((float)delta);
+			return;
+		}
+		InterpolatePosition();
+	}
+
 	// Called by GameServer each physics tick (server-side only).
 	public void ServerTick()
 	{
@@ -152,18 +174,12 @@ public partial class Player : CharacterBody3D
 		Rpc(MethodName.ClientHandleRespawn, spawnPosition);
 	}
 
-	public override void _Process(double delta)
-	{
-		if (PeerId == NetworkManager.Instance.LocalPeerId) return;
-		InterpolatePosition();
-	}
-
 	// Called on all peers by GameServer.ClientReceiveState each tick.
-	public void ReceiveServerState(int tick, Vector3 position)
+	public void ReceiveServerState(int tick, Vector3 position, float yaw)
 	{
 		if (PeerId != NetworkManager.Instance.LocalPeerId)
 		{
-			_snapshots.Add(new Snapshot(tick, position));
+			_snapshots.Add(new Snapshot(tick, position, yaw));
 			if (_snapshots.Count > SnapshotBufferSize)
 				_snapshots.RemoveAt(0);
 		}
@@ -198,15 +214,18 @@ public partial class Player : CharacterBody3D
 		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void ClientHandleDeath()
 	{
-		_mesh.Visible = false;
+		_tpBody.Visible = false;
+		_fpArms.Visible = false;
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
 		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void ClientHandleRespawn(Vector3 spawnPosition)
 	{
-		Position      = spawnPosition;
-		_mesh.Visible = true;
+		Position = spawnPosition;
+		var isLocal = PeerId == NetworkManager.Instance.LocalPeerId;
+		_tpBody.Visible = !isLocal;
+		_fpArms.Visible = isLocal;
 	}
 
 	// ── Private helpers ───────────────────────────────────────────────────────
@@ -234,6 +253,28 @@ public partial class Player : CharacterBody3D
 
 		var t = (float)(renderTick - from.Value.Tick) / (to.Value.Tick - from.Value.Tick);
 		Position = from.Value.Position.Lerp(to.Value.Position, t);
+
+		// Interpolate yaw so remote players face the right direction.
+		var yawRad = Mathf.LerpAngle(
+			Mathf.DegToRad(from.Value.Yaw),
+			Mathf.DegToRad(to.Value.Yaw),
+			t);
+		Rotation = Rotation with { Y = yawRad };
+	}
+
+	private void UpdateCameraBob(float delta)
+	{
+		var moving = Velocity.LengthSquared() > 0.5f;
+		if (moving)
+		{
+			_bobTimer  += delta * BobFrequency;
+			_bobOffset  = Mathf.Sin(_bobTimer) * BobAmplitude;
+		}
+		else
+		{
+			_bobOffset = Mathf.Lerp(_bobOffset, 0f, delta * 8f);
+		}
+		_camera.Position = new Vector3(0f, CameraHeight + _bobOffset, 0f);
 	}
 
 	private void Reconcile(int currentTick)

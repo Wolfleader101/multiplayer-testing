@@ -61,6 +61,7 @@ public partial class GameServer : Node
 		var tick      = TickSystem.Instance.CurrentTick;
 		var peerIds   = new Array<int>();
 		var positions = new Array<Vector3>();
+		var yaws      = new Array<float>();
 
 		foreach (var child in PlayerContainer.GetChildren())
 		{
@@ -68,6 +69,7 @@ public partial class GameServer : Node
 			player.ServerTick(); // skips dead players internally
 			peerIds.Add(player.PeerId);
 			positions.Add(player.Position);
+			yaws.Add(player.PendingYaw);
 		}
 
 		RecordSnapshot(tick);
@@ -78,19 +80,19 @@ public partial class GameServer : Node
 				ProcessFire(player);
 		}
 
-		Rpc(MethodName.ClientReceiveState, tick, peerIds, positions);
+		Rpc(MethodName.ClientReceiveState, tick, peerIds, positions, yaws);
 	}
 
 	// ── State broadcast ───────────────────────────────────────────────────────
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false,
 		TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
-	private void ClientReceiveState(int tick, Array<int> peerIds, Array<Vector3> positions)
+	private void ClientReceiveState(int tick, Array<int> peerIds, Array<Vector3> positions, Array<float> yaws)
 	{
 		for (var i = 0; i < peerIds.Count; i++)
 		{
 			var node = PlayerContainer.GetNodeOrNull<Player>(peerIds[i].ToString());
-			node?.ReceiveServerState(tick, positions[i]);
+			node?.ReceiveServerState(tick, positions[i], yaws[i]);
 		}
 	}
 
