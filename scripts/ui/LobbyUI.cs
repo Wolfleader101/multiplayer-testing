@@ -8,6 +8,7 @@ public partial class LobbyUI : Control
 	[Export] public Button HostButton;
 	[Export] public Button JoinButton;
 	[Export] public Label StatusLabel;
+	[Export] public PackedScene GameScene;
 
 	public override void _Ready()
 	{
@@ -19,6 +20,18 @@ public partial class LobbyUI : Control
 		nm.ServerDisconnected += OnServerDisconnected;
 
 		TickSystem.Instance.TickProcessed += OnTickProcessed;
+	}
+
+	public override void _ExitTree()
+	{
+		var nm = NetworkManager.Instance;
+		nm.HostStarted        -= OnHostStarted;
+		nm.PeerConnected      -= OnPeerConnected;
+		nm.PeerDisconnected   -= OnPeerDisconnected;
+		nm.ConnectedToServer  -= OnConnectedToServer;
+		nm.ServerDisconnected -= OnServerDisconnected;
+
+		TickSystem.Instance.TickProcessed -= OnTickProcessed;
 	}
 
 	public void OnHostButtonPressed()
@@ -37,12 +50,12 @@ public partial class LobbyUI : Control
 
 	private void OnHostStarted()
 	{
-		StatusLabel.Text = $"Hosting — Tick: {TickSystem.Instance.CurrentTick}";
+		GetTree().ChangeSceneToPacked(GameScene);
 	}
 
 	private void OnConnectedToServer()
 	{
-		StatusLabel.Text = $"Connected — Peer ID: {NetworkManager.Instance.LocalPeerId}";
+		GetTree().ChangeSceneToPacked(GameScene);
 	}
 
 	private void OnPeerConnected(long peerId)

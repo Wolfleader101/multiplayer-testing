@@ -1,0 +1,46 @@
+[gd_scene format=3 uid="uid://cis13q5dwut86"]
+
+[ext_resource type="Script" uid="uid://c3wwnbn8nptke" path="res://scripts/game/GameServer.cs" id="1_gamesrv"]
+[ext_resource type="PackedScene" uid="uid://c3player0sc1" path="res://scenes/player.tscn" id="2_player"]
+
+[sub_resource type="Environment" id="Environment_game"]
+background_mode = 2
+background_color = Color(0.2, 0.2, 0.25, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.8, 0.8, 0.9, 1)
+ambient_light_energy = 0.3
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+size = Vector3(20, 0.2, 20)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(20, 0.2, 20)
+
+[node name="Game" type="Node3D" unique_id=104949166]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=881951421]
+environment = SubResource("Environment_game")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=791470744]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 10, 0)
+light_energy = 1.2
+
+[node name="Ground" type="StaticBody3D" parent="." unique_id=804996089]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground" unique_id=2136038945]
+mesh = SubResource("BoxMesh_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground" unique_id=1109169809]
+shape = SubResource("BoxShape3D_ground")
+
+[node name="GameServer" type="Node" parent="." unique_id=2119806456 node_paths=PackedStringArray("PlayerContainer")]
+script = ExtResource("1_gamesrv")
+PlayerScene = ExtResource("2_player")
+PlayerContainer = NodePath("../PlayerContainer")
+
+[node name="PlayerContainer" type="Node3D" parent="." unique_id=90865252]
+
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="PlayerContainer" unique_id=1676465277]
+_spawnable_scenes = PackedStringArray("uid://c3player0sc1")
+spawn_path = NodePath("..")

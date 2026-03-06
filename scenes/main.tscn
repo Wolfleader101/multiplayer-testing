@@ -1,10 +1,11 @@
 [gd_scene format=3 uid="uid://c5mn1n4bjd230"]
 
-[ext_resource type="Script" path="res://scripts/ui/LobbyUI.cs" id="1_lobby"]
+[ext_resource type="Script" uid="uid://c34kmarsogsfn" path="res://scripts/ui/LobbyUI.cs" id="1_lobby"]
+[ext_resource type="PackedScene" uid="uid://cis13q5dwut86" path="res://scenes/game.tscn" id="2_game"]
 
-[node name="Main" type="Node"]
+[node name="Main" type="Node" unique_id=449436015]
 
-[node name="UI" type="Control" parent="." node_paths=PackedStringArray("HostButton", "JoinButton", "StatusLabel")]
+[node name="UI" type="Control" parent="." unique_id=1069044852 node_paths=PackedStringArray("HostButton", "JoinButton", "StatusLabel")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -15,8 +16,9 @@ script = ExtResource("1_lobby")
 HostButton = NodePath("VBoxContainer/Buttons/HostButton")
 JoinButton = NodePath("VBoxContainer/Buttons/JoinButton")
 StatusLabel = NodePath("VBoxContainer/StatusLabel")
+GameScene = ExtResource("2_game")
 
-[node name="VBoxContainer" type="VBoxContainer" parent="UI"]
+[node name="VBoxContainer" type="VBoxContainer" parent="UI" unique_id=121947749]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -30,17 +32,21 @@ offset_bottom = 50.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="StatusLabel" type="Label" parent="UI/VBoxContainer"]
+[node name="StatusLabel" type="Label" parent="UI/VBoxContainer" unique_id=1921371309]
+layout_mode = 2
 text = "Idle"
 horizontal_alignment = 1
 
-[node name="Buttons" type="HBoxContainer" parent="UI/VBoxContainer"]
+[node name="Buttons" type="HBoxContainer" parent="UI/VBoxContainer" unique_id=2003279203]
+layout_mode = 2
 alignment = 1
 
-[node name="HostButton" type="Button" parent="UI/VBoxContainer/Buttons"]
+[node name="HostButton" type="Button" parent="UI/VBoxContainer/Buttons" unique_id=72451285]
+layout_mode = 2
 text = "Host"
 
-[node name="JoinButton" type="Button" parent="UI/VBoxContainer/Buttons"]
+[node name="JoinButton" type="Button" parent="UI/VBoxContainer/Buttons" unique_id=1667400849]
+layout_mode = 2
 text = "Join"
 
 [connection signal="pressed" from="UI/VBoxContainer/Buttons/HostButton" to="UI" method="OnHostButtonPressed"]
