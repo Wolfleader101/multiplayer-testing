@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://c34kmarsogsfn" path="res://scripts/ui/LobbyUI.cs" id="1_lobby"]
 [ext_resource type="PackedScene" uid="uid://cis13q5dwut86" path="res://scenes/game.tscn" id="2_game"]
-[ext_resource type="Script" path="res://scripts/ui/LobbyBrowserUI.cs" id="3_browser"]
+[ext_resource type="Script" uid="uid://dyxmxtm8cht8m" path="res://scripts/ui/LobbyBrowserUI.cs" id="3_browser"]
 
 [node name="Main" type="Node" unique_id=449436015]
 
@@ -86,6 +86,8 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="UI/LobbyBrowserPanel/Panel" unique_id=600000004]
 layout_mode = 1
@@ -96,6 +98,8 @@ offset_left = 12.0
 offset_top = 12.0
 offset_right = -12.0
 offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="TitleLabel" type="Label" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer" unique_id=600000005]
 layout_mode = 2
