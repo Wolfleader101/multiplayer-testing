@@ -15,7 +15,7 @@ public class SteamNetworkPeer : INetworkPeer
 {
     private const int AppId = 480;
 
-    private SteamMultiplayerPeer _peer = new SteamMultiplayerPeer();
+    private SteamMultiplayerPeer _peer = new();
 
     public SteamNetworkPeer()
     {
@@ -45,7 +45,7 @@ public class SteamNetworkPeer : INetworkPeer
 
 public class ENetNetworkPeer : INetworkPeer
 {
-    private ENetMultiplayerPeer _peer = new ENetMultiplayerPeer();
+    private ENetMultiplayerPeer _peer = new();
 
     public void Host(int maxPlayers = 16)
     {

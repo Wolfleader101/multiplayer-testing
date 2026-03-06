@@ -9,11 +9,12 @@ albedo_color = Color(0.18116227, 0.17456725, 0.21115804, 1)
 [sub_resource type="BoxMesh" id="BoxMesh_2c62f"]
 material = SubResource("StandardMaterial3D_2c62f")
 
-[node name="Main" type="Node3D" unique_id=1187826508 node_paths=PackedStringArray("HostButton", "JoinButton")]
+[node name="Main" type="Node3D" unique_id=1187826508 node_paths=PackedStringArray("HostButton", "JoinButton", "LobbyIdPrompt")]
 script = ExtResource("1_0f027")
 PlayerScene = ExtResource("2_2c62f")
 HostButton = NodePath("Control/HostButton")
 JoinButton = NodePath("Control/JoinButton")
+LobbyIdPrompt = NodePath("Control/LobbyId")
 NetworkMode = 1
 
 [node name="Control" type="Control" parent="." unique_id=1370759853]

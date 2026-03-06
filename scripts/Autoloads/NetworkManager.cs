@@ -51,6 +51,9 @@ public partial class NetworkManager : Node
 			NetworkMode.ENet  => new ENetNetworkPeer(),
 			_                 => throw new ArgumentOutOfRangeException()
 		};
+
+		JoinButton.Disabled = NetworkMode == NetworkMode.Steam;
+		LobbyIdPrompt.Editable = NetworkMode == NetworkMode.Steam;
 	}
 
 	public void HostLobby()
@@ -79,24 +82,27 @@ public partial class NetworkManager : Node
 
 	public void OnIdPromptTextChanged(string text)
 	{
-		JoinButton.Disabled = text.Length == 0;
+		JoinButton.Disabled = NetworkMode == NetworkMode.Steam && text.Length == 0;
 	}
 
 	public void OnHostButtonPressed()
 	{
 		HostLobby();
-		HostButton.Disabled = false;
+		HostButton.Disabled = true;
+		JoinButton.Disabled = true;
 	}
 
 	public void OnJoinButtonPressed()
 	{
-		// var text = LobbyIdPrompt.Text;
+		var text = LobbyIdPrompt.Text;
 		// if (string.IsNullOrEmpty(text))
 		// {
 		// 	GD.PrintErr("Could not parse lobby id");
 		// 	return;
 		// }
-		JoinLobby();
+		HostButton.Disabled = true;
+		JoinButton.Disabled = true;
+		JoinLobby(text);
 	}
 
 	private void AddPlayer(long id = 1)
