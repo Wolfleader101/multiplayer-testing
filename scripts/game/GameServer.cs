@@ -10,6 +10,7 @@ public partial class GameServer : Node
 	[Export] public PackedScene PlayerScene;
 	[Export] public Node3D      PlayerContainer;
 	[Export] public GameMode    GameMode;
+	[Export] public string      MapName = "test_map";
 
 	private const int InterpolationDelayTicks = 2;
 	private const int MaxRewindTicks          = 16; // ~533 ms at 30 Hz
@@ -49,6 +50,8 @@ public partial class GameServer : Node
 
 		NetworkManager.Instance.PeerConnected    += SpawnPlayer;
 		NetworkManager.Instance.PeerDisconnected += DespawnPlayer;
+
+		NetworkManager.Instance.UpdateLobbyData("map", MapName);
 
 		CallDeferred(MethodName.SpawnServerPlayer);
 	}

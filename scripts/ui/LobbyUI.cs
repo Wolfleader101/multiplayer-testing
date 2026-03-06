@@ -5,11 +5,13 @@ namespace MultiplayerTesting.UI;
 
 public partial class LobbyUI : Control
 {
-	[Export] public Button   HostButton;
-	[Export] public Button   JoinButton;
-	[Export] public Label    StatusLabel;
-	[Export] public LineEdit AddressInput;  // IP address (ENet) or lobby ID (Steam)
-	[Export] public PackedScene GameScene;
+	[Export] public Button         HostButton;
+	[Export] public Button         JoinButton;
+	[Export] public Button         BrowseButton;
+	[Export] public Label          StatusLabel;
+	[Export] public LineEdit       AddressInput;  // IP address (ENet) or lobby ID (Steam)
+	[Export] public PackedScene    GameScene;
+	[Export] public LobbyBrowserUI LobbyBrowser;
 
 	public override void _Ready()
 	{
@@ -21,6 +23,9 @@ public partial class LobbyUI : Control
 		nm.ServerDisconnected += OnServerDisconnected;
 
 		TickSystem.Instance.TickProcessed += OnTickProcessed;
+
+		if (LobbyBrowser != null)
+			LobbyBrowser.LobbyJoinRequested += OnLobbyJoinRequested;
 	}
 
 	public override void _ExitTree()
@@ -33,13 +38,15 @@ public partial class LobbyUI : Control
 		nm.ServerDisconnected -= OnServerDisconnected;
 
 		TickSystem.Instance.TickProcessed -= OnTickProcessed;
+
+		if (LobbyBrowser != null)
+			LobbyBrowser.LobbyJoinRequested -= OnLobbyJoinRequested;
 	}
 
 	public void OnHostButtonPressed()
 	{
 		NetworkManager.Instance.Host();
-		HostButton.Disabled = true;
-		JoinButton.Disabled = true;
+		SetButtonsDisabled(true);
 	}
 
 	public void OnJoinButtonPressed()
@@ -47,8 +54,24 @@ public partial class LobbyUI : Control
 		var address = AddressInput?.Text.Trim();
 		if (string.IsNullOrEmpty(address)) address = "127.0.0.1";
 		NetworkManager.Instance.Join(address);
-		HostButton.Disabled = true;
-		JoinButton.Disabled = true;
+		SetButtonsDisabled(true);
+	}
+
+	public void OnBrowseButtonPressed()
+	{
+		if (LobbyBrowser == null) return;
+		LobbyBrowser.Visible = true;
+	}
+
+	private void OnLobbyJoinRequested(ulong lobbyId, string address)
+	{
+		SetButtonsDisabled(true);
+		if (LobbyBrowser != null) LobbyBrowser.Visible = false;
+
+		if (lobbyId != 0)
+			NetworkManager.Instance.JoinLobby(lobbyId);
+		else
+			NetworkManager.Instance.Join(address);
 	}
 
 	private void OnHostStarted()
@@ -74,8 +97,7 @@ public partial class LobbyUI : Control
 	private void OnServerDisconnected()
 	{
 		StatusLabel.Text = "Disconnected";
-		HostButton.Disabled = false;
-		JoinButton.Disabled = false;
+		SetButtonsDisabled(false);
 	}
 
 	private void OnTickProcessed(int tick)
@@ -84,5 +106,12 @@ public partial class LobbyUI : Control
 		if (nm.LocalPeerId <= 0) return;
 		var role = nm.IsServer ? "SERVER" : "CLIENT";
 		StatusLabel.Text = $"[{role}] Peer: {nm.LocalPeerId} | Tick: {tick}";
+	}
+
+	private void SetButtonsDisabled(bool disabled)
+	{
+		HostButton.Disabled   = disabled;
+		JoinButton.Disabled   = disabled;
+		BrowseButton.Disabled = disabled;
 	}
 }

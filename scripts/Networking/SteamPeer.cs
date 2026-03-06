@@ -10,11 +10,15 @@ namespace MultiplayerTesting.Networking;
 // Both are async — HostReady / ClientReady fire once the peer is fully configured.
 public class SteamPeer : INetworkPeer
 {
+	private const string GameKey     = "game";
+	private const string GameVersion = "multiplayer-testing";
+
 	private MultiplayerPeer _peer;
 	private ulong           _lobbyId;
 
-	public event Action HostReady;
-	public event Action ClientReady;
+	public event Action               HostReady;
+	public event Action               ClientReady;
+	public event Action<LobbyEntry[]> LobbyListReceived;
 
 	public SteamPeer()
 	{
@@ -41,7 +45,9 @@ public class SteamPeer : INetworkPeer
 		}
 
 		_lobbyId = lobbyId;
-		GD.Print($"[SteamPeer] Lobby created — ID: {lobbyId} (share this with players)");
+		GD.Print($"[SteamPeer] Lobby created — ID: {lobbyId}");
+
+		Steam.SetLobbyData(lobbyId, GameKey, GameVersion);
 
 		var peer = ClassDB.Instantiate("SteamMultiplayerPeer");
 		peer.AsGodotObject().Call("create_host", 0, new Godot.Collections.Array());
@@ -61,6 +67,11 @@ public class SteamPeer : INetworkPeer
 			return;
 		}
 
+		JoinLobby(lobbyId);
+	}
+
+	public void JoinLobby(ulong lobbyId)
+	{
 		Steam.LobbyJoined += OnLobbyJoined;
 		Steam.JoinLobby(lobbyId);
 	}
@@ -84,6 +95,39 @@ public class SteamPeer : INetworkPeer
 		_peer = peer.As<MultiplayerPeer>();
 
 		ClientReady?.Invoke();
+	}
+
+	// ── Lobby browser ─────────────────────────────────────────────────────────
+
+	public void RequestLobbies()
+	{
+		Steam.LobbyMatchList += OnLobbyMatchList;
+		// Filter to only this game's lobbies.
+		Steam.AddRequestLobbyListStringFilter(GameKey, GameVersion, Steam.LobbyComparison.Equal);
+		Steam.RequestLobbyList();
+	}
+
+	private void OnLobbyMatchList(Godot.Collections.Array lobbies)
+	{
+		Steam.LobbyMatchList -= OnLobbyMatchList;
+
+		var entries = new LobbyEntry[lobbies.Count];
+		for (var i = 0; i < lobbies.Count; i++)
+		{
+			var lobbyId     = lobbies[i].AsUInt64();
+			var ownerId     = Steam.GetLobbyOwner(lobbyId);
+			var hostName    = Steam.GetFriendPersonaName(ownerId);
+			var mapName     = Steam.GetLobbyData(lobbyId, "map");
+			var playerCount = Steam.GetNumLobbyMembers(lobbyId);
+			entries[i] = new LobbyEntry(lobbyId, hostName, mapName, playerCount, "");
+		}
+
+		LobbyListReceived?.Invoke(entries);
+	}
+
+	public void UpdateLobbyData(string key, string value)
+	{
+		if (_lobbyId != 0) Steam.SetLobbyData(_lobbyId, key, value);
 	}
 
 	// ── Shared ────────────────────────────────────────────────────────────────

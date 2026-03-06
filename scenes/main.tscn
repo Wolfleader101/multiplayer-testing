@@ -2,10 +2,11 @@
 
 [ext_resource type="Script" uid="uid://c34kmarsogsfn" path="res://scripts/ui/LobbyUI.cs" id="1_lobby"]
 [ext_resource type="PackedScene" uid="uid://cis13q5dwut86" path="res://scenes/game.tscn" id="2_game"]
+[ext_resource type="Script" path="res://scripts/ui/LobbyBrowserUI.cs" id="3_browser"]
 
 [node name="Main" type="Node" unique_id=449436015]
 
-[node name="UI" type="Control" parent="." unique_id=1069044852 node_paths=PackedStringArray("HostButton", "JoinButton", "StatusLabel", "AddressInput")]
+[node name="UI" type="Control" parent="." unique_id=1069044852 node_paths=PackedStringArray("HostButton", "JoinButton", "BrowseButton", "StatusLabel", "AddressInput", "LobbyBrowser")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -15,9 +16,11 @@ grow_vertical = 2
 script = ExtResource("1_lobby")
 HostButton = NodePath("VBoxContainer/Buttons/HostButton")
 JoinButton = NodePath("VBoxContainer/Buttons/JoinButton")
+BrowseButton = NodePath("VBoxContainer/Buttons/BrowseButton")
 StatusLabel = NodePath("VBoxContainer/StatusLabel")
 AddressInput = NodePath("VBoxContainer/AddressInput")
 GameScene = ExtResource("2_game")
+LobbyBrowser = NodePath("LobbyBrowserPanel")
 
 [node name="VBoxContainer" type="VBoxContainer" parent="UI" unique_id=121947749]
 layout_mode = 1
@@ -27,9 +30,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -150.0
-offset_top = -50.0
+offset_top = -60.0
 offset_right = 150.0
-offset_bottom = 50.0
+offset_bottom = 60.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -55,5 +58,76 @@ text = "Host"
 layout_mode = 2
 text = "Join"
 
+[node name="BrowseButton" type="Button" parent="UI/VBoxContainer/Buttons" unique_id=600000001]
+layout_mode = 2
+text = "Browse"
+
+[node name="LobbyBrowserPanel" type="Control" parent="UI" unique_id=600000002 node_paths=PackedStringArray("LobbyList", "StatusLabel", "RefreshButton", "CloseButton")]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -200.0
+offset_right = 280.0
+offset_bottom = 200.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_browser")
+LobbyList = NodePath("Panel/VBoxContainer/ScrollContainer/LobbyList")
+StatusLabel = NodePath("Panel/VBoxContainer/StatusLabel")
+RefreshButton = NodePath("Panel/VBoxContainer/Buttons/RefreshButton")
+CloseButton = NodePath("Panel/VBoxContainer/Buttons/CloseButton")
+
+[node name="Panel" type="Panel" parent="UI/LobbyBrowserPanel" unique_id=600000003]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="UI/LobbyBrowserPanel/Panel" unique_id=600000004]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = -12.0
+
+[node name="TitleLabel" type="Label" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer" unique_id=600000005]
+layout_mode = 2
+text = "Server Browser"
+horizontal_alignment = 1
+add_theme_font_size_override = "font_size" : 18
+
+[node name="StatusLabel" type="Label" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer" unique_id=600000006]
+layout_mode = 2
+text = "Searching..."
+horizontal_alignment = 1
+
+[node name="ScrollContainer" type="ScrollContainer" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer" unique_id=600000007]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="LobbyList" type="VBoxContainer" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer/ScrollContainer" unique_id=600000008]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Buttons" type="HBoxContainer" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer" unique_id=600000009]
+layout_mode = 2
+alignment = 1
+
+[node name="RefreshButton" type="Button" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer/Buttons" unique_id=600000010]
+layout_mode = 2
+text = "Refresh"
+
+[node name="CloseButton" type="Button" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer/Buttons" unique_id=600000011]
+layout_mode = 2
+text = "Close"
+
 [connection signal="pressed" from="UI/VBoxContainer/Buttons/HostButton" to="UI" method="OnHostButtonPressed"]
 [connection signal="pressed" from="UI/VBoxContainer/Buttons/JoinButton" to="UI" method="OnJoinButtonPressed"]
+[connection signal="pressed" from="UI/VBoxContainer/Buttons/BrowseButton" to="UI" method="OnBrowseButtonPressed"]

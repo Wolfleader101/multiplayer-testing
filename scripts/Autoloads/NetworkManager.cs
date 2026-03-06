@@ -18,8 +18,11 @@ public partial class NetworkManager : Node
 	[Signal] public delegate void ConnectedToServerEventHandler();
 	[Signal] public delegate void ServerDisconnectedEventHandler();
 
-	public bool IsServer => Multiplayer.IsServer();
-	public int LocalPeerId => Multiplayer.GetUniqueId();
+	// C# event — LobbyEntry[] can't cross the Godot signal boundary cleanly.
+	public event Action<LobbyEntry[]> LobbyListReceived;
+
+	public bool IsServer    => Multiplayer.IsServer();
+	public int  LocalPeerId => Multiplayer.GetUniqueId();
 
 	private INetworkPeer _peer;
 
@@ -33,6 +36,8 @@ public partial class NetworkManager : Node
 			NetworkMode.Steam => new SteamPeer(),
 			_                 => throw new ArgumentOutOfRangeException(nameof(NetworkMode))
 		};
+
+		_peer.LobbyListReceived += entries => LobbyListReceived?.Invoke(entries);
 	}
 
 	public override void _Process(double delta)
@@ -55,6 +60,24 @@ public partial class NetworkManager : Node
 		GD.Print($"[NetworkManager] Joining {address}:{port}");
 	}
 
+	public void JoinLobby(ulong lobbyId)
+	{
+		_peer.ClientReady += OnPeerClientReady;
+		_peer.JoinLobby(lobbyId);
+		GD.Print($"[NetworkManager] Joining lobby {lobbyId}");
+	}
+
+	public void RequestLobbies() => _peer.RequestLobbies();
+
+	public void UpdateLobbyData(string key, string value) => _peer.UpdateLobbyData(key, value);
+
+	public void Disconnect()
+	{
+		_peer.Disconnect();
+		Multiplayer.MultiplayerPeer = null;
+		GD.Print("[NetworkManager] Disconnected");
+	}
+
 	private void OnPeerHostReady()
 	{
 		_peer.HostReady -= OnPeerHostReady;
@@ -72,13 +95,6 @@ public partial class NetworkManager : Node
 		Multiplayer.ConnectedToServer  += OnConnectedToServer;
 		Multiplayer.ServerDisconnected += OnServerDisconnected;
 		GD.Print($"[NetworkManager] Peer ready, connecting...");
-	}
-
-	public void Disconnect()
-	{
-		_peer.Disconnect();
-		Multiplayer.MultiplayerPeer = null;
-		GD.Print("[NetworkManager] Disconnected");
 	}
 
 	private void OnPeerConnected(long peerId)
