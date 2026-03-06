@@ -1,4 +1,5 @@
 using Godot;
+using Godot.Collections;
 using MultiplayerTesting.Autoloads;
 
 namespace MultiplayerTesting.Game;
@@ -33,12 +34,29 @@ public partial class GameServer : Node
 
 	public override void _PhysicsProcess(double delta)
 	{
-		// Tick all players: apply buffered input and move.
-		// MultiplayerSynchronizer on each player replicates position automatically.
+		var tick      = TickSystem.Instance.CurrentTick;
+		var peerIds   = new Array<int>();
+		var positions = new Array<Vector3>();
+
 		foreach (var child in PlayerContainer.GetChildren())
 		{
-			if (child is Player player)
-				player.ServerTick();
+			if (child is not Player player) continue;
+			player.ServerTick();
+			peerIds.Add(player.PeerId);
+			positions.Add(player.Position);
+		}
+
+		Rpc(MethodName.ClientReceiveState, tick, peerIds, positions);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable)]
+	private void ClientReceiveState(int tick, Array<int> peerIds, Array<Vector3> positions)
+	{
+		for (var i = 0; i < peerIds.Count; i++)
+		{
+			var node = PlayerContainer.GetNodeOrNull<Player>(peerIds[i].ToString());
+			node?.ReceiveServerState(tick, positions[i]);
 		}
 	}
 
