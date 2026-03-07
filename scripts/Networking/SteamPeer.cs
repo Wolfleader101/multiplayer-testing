@@ -1,6 +1,5 @@
 using System;
 using Godot;
-using Godot.Collections;
 using GodotSteam;
 
 namespace MultiplayerTesting.Networking;
@@ -13,7 +12,7 @@ public class SteamPeer : INetworkPeer
 	private const string GameKey     = "game";
 	private const string GameVersion = "multiplayer-testing";
 
-	private MultiplayerPeer _peer;
+	private SteamMultiplayerPeer _peer;
 	private ulong           _lobbyId;
 
 	public event Action               HostReady;
@@ -49,9 +48,8 @@ public class SteamPeer : INetworkPeer
 
 		Steam.SetLobbyData(lobbyId, GameKey, GameVersion);
 
-		var peer = ClassDB.Instantiate("SteamMultiplayerPeer");
-		peer.AsGodotObject().Call("create_host", 0, new Godot.Collections.Array());
-		_peer = peer.As<MultiplayerPeer>();
+		_peer = new SteamMultiplayerPeer();
+		_peer.CreateHost();
 
 		HostReady?.Invoke();
 	}
@@ -90,9 +88,8 @@ public class SteamPeer : INetworkPeer
 		var hostSteamId = Steam.GetLobbyOwner(lobbyId);
 		GD.Print($"[SteamPeer] Joined lobby {lobbyId} — host Steam ID: {hostSteamId}");
 
-		var peer = ClassDB.Instantiate("SteamMultiplayerPeer");
-		peer.AsGodotObject().Call("create_client", hostSteamId, 0, new Godot.Collections.Array());
-		_peer = peer.As<MultiplayerPeer>();
+		_peer = new SteamMultiplayerPeer();
+		_peer.CreateClient(hostSteamId);
 
 		ClientReady?.Invoke();
 	}
