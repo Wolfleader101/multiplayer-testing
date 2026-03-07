@@ -8,15 +8,15 @@ public partial class VfxManager : Node3D
 {
 	public static VfxManager Instance { get; private set; }
 
-	[Export] public GameServer GameServer;
+[Export] public GameServer GameServer;
 	[Export] public Node3D     PlayerContainer;
 
 	private const int ParticlePoolSize  = 8;
 	private const int BulletHoleMaxCount = 32;
 
-	private CPUParticles3D[] _impactPool;
-	private CPUParticles3D[] _muzzlePool;
-	private CPUParticles3D[] _deathPool;
+	private CpuParticles3D[] _impactPool;
+	private CpuParticles3D[] _muzzlePool;
+	private CpuParticles3D[] _deathPool;
 
 	private MeshInstance3D[] _holePool;
 	private int              _holeIndex;
@@ -73,9 +73,9 @@ public partial class VfxManager : Node3D
 
 	// ── Pool helpers ──────────────────────────────────────────────────────────
 
-	private CPUParticles3D[] BuildParticlePool(int size, System.Func<CPUParticles3D> factory)
+	private CpuParticles3D[] BuildParticlePool(int size, System.Func<CpuParticles3D> factory)
 	{
-		var pool = new CPUParticles3D[size];
+		var pool = new CpuParticles3D [size];
 		for (var i = 0; i < size; i++)
 		{
 			pool[i] = factory();
@@ -84,7 +84,7 @@ public partial class VfxManager : Node3D
 		return pool;
 	}
 
-	private static CPUParticles3D GetFromPool(CPUParticles3D[] pool)
+	private static CpuParticles3D GetFromPool(CpuParticles3D[] pool)
 	{
 		foreach (var p in pool)
 			if (!p.Emitting) return p;
@@ -124,15 +124,15 @@ public partial class VfxManager : Node3D
 
 	// ── Particle factories ────────────────────────────────────────────────────
 
-	private static CPUParticles3D MakeImpactParticles()
+	private static CpuParticles3D MakeImpactParticles()
 	{
-		var p = new CPUParticles3D();
+		var p = new CpuParticles3D();
 		p.OneShot       = true;
 		p.Emitting      = false;
 		p.Amount        = 12;
 		p.Lifetime      = 0.4f;
-		p.ExplosionRatio = 1f;
-		p.SpreadAngle   = 60f;
+		p.Explosiveness = 1f;
+		p.Spread = 60f;
 		p.InitialVelocityMin = 2f;
 		p.InitialVelocityMax = 5f;
 		p.Gravity       = new Vector3(0f, -9.8f, 0f);
@@ -140,15 +140,15 @@ public partial class VfxManager : Node3D
 		return p;
 	}
 
-	private static CPUParticles3D MakeMuzzleParticles()
+	private static CpuParticles3D MakeMuzzleParticles()
 	{
-		var p = new CPUParticles3D();
+		var p = new CpuParticles3D();
 		p.OneShot       = true;
 		p.Emitting      = false;
 		p.Amount        = 8;
 		p.Lifetime      = 0.08f;
-		p.ExplosionRatio = 1f;
-		p.SpreadAngle   = 25f;
+		p.Explosiveness = 1f;
+		p.Spread = 25f;
 		p.InitialVelocityMin = 4f;
 		p.InitialVelocityMax = 8f;
 		p.Direction     = new Vector3(0f, 0f, -1f);
@@ -157,15 +157,15 @@ public partial class VfxManager : Node3D
 		return p;
 	}
 
-	private static CPUParticles3D MakeDeathParticles()
+	private static CpuParticles3D MakeDeathParticles()
 	{
-		var p = new CPUParticles3D();
+		var p = new CpuParticles3D();
 		p.OneShot       = true;
 		p.Emitting      = false;
 		p.Amount        = 30;
 		p.Lifetime      = 0.7f;
-		p.ExplosionRatio = 1f;
-		p.SpreadAngle   = 180f;
+		p.Explosiveness = 1f;
+		p.Spread = 180f;
 		p.InitialVelocityMin = 3f;
 		p.InitialVelocityMax = 7f;
 		p.Gravity       = new Vector3(0f, -9.8f, 0f);
