@@ -154,11 +154,14 @@ public sealed partial class SteamMultiplayerPeer : MultiplayerPeerExtension
 	public override int _GetPacketChannel()
 		=> _classReference.Call(Methods.GetPacketChannel).As<int>();
 
-	public override byte[] _GetPacketScript()
-		=> _classReference.Call(Methods.GetPacketScript).As<byte[]>();
+	public override Error _GetPacket(out byte[] rBuffer)
+	{
+		rBuffer = _classReference.Call(Methods.GetPacket).As<byte[]>();
+		return Error.Ok;
+	}
 
-	public override Error _PutPacketScript(byte[] pBuffer)
-		=> _classReference.Call(Methods.PutPacketScript, pBuffer).As<Error>();
+	public override Error _PutPacket(byte[] pBuffer)
+		=> _classReference.Call(Methods.PutPacket, pBuffer).As<Error>();
 
 	public override int _GetTransferChannel()
 		=> _classReference.Call(Methods.GetTransferChannel).As<int>();
@@ -215,8 +218,8 @@ public sealed partial class SteamMultiplayerPeer : MultiplayerPeerExtension
 		public static readonly StringName GetPacketPeer           = new("get_packet_peer");
 		public static readonly StringName GetPacketMode           = new("get_packet_mode");
 		public static readonly StringName GetPacketChannel        = new("get_packet_channel");
-		public static readonly StringName GetPacketScript         = new("get_packet_script");
-		public static readonly StringName PutPacketScript         = new("put_packet_script");
+		public static readonly StringName GetPacket               = new("get_packet");
+		public static readonly StringName PutPacket               = new("put_packet");
 		public static readonly StringName GetTransferChannel      = new("get_transfer_channel");
 		public static readonly StringName SetTransferChannel      = new("set_transfer_channel");
 		public static readonly StringName GetTransferMode         = new("get_transfer_mode");
