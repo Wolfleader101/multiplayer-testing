@@ -192,6 +192,7 @@ public partial class GameServer : Node
 
 		// Consume ammo immediately — shot is fired regardless of whether it hits.
 		shooter.ConsumeAmmo(currentTick);
+		MarkRecentlyRelevant(shooter.PeerId, currentTick);
 
 		var yawRad   = Mathf.DegToRad(shooter.PendingYaw);
 		var pitchRad = Mathf.DegToRad(shooter.PendingPitch);
@@ -238,6 +239,7 @@ public partial class GameServer : Node
 		if (target == null || target.IsDead) return;
 
 		target.TakeDamage(shooter.CurrentWeapon?.Damage ?? 25);
+		MarkRecentlyRelevant(target.PeerId, currentTick);
 
 		if (!target.IsDead) return;
 		GD.Print($"[GameServer] Peer {shooter.PeerId} killed peer {target.PeerId}");
@@ -428,6 +430,23 @@ public partial class GameServer : Node
 
 		GD.Print($"[GameServer] Peer {newPeerId} rejoined as previous peer {previousPeerId} " +
 		         $"(health={ghost.Node.Health}, pos={ghost.Node.Position})");
+	}
+
+	// ── Interest management ───────────────────────────────────────────────────
+
+	private bool IsRelevantTo(Vector3 receiverPos, Vector3 entityPos, int entityPeerId, int receiverPeerId, int tick)
+	{
+		if (entityPeerId == receiverPeerId) return true;
+		if (receiverPos.DistanceTo(entityPos) <= InterestRadius) return true;
+		if (_recentlyRelevant.TryGetValue(entityPeerId, out var expiry) && tick <= expiry) return true;
+		return false;
+	}
+
+	private void MarkRecentlyRelevant(int peerId, int currentTick)
+	{
+		var expiry = currentTick + RelevancyOverrideTicks;
+		if (!_recentlyRelevant.TryGetValue(peerId, out var existing) || existing < expiry)
+			_recentlyRelevant[peerId] = expiry;
 	}
 
 	private int PlayerCount()
