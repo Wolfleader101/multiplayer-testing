@@ -105,7 +105,7 @@ public partial class GameServer : Node
 		foreach (var child in PlayerContainer.GetChildren())
 		{
 			if (child is Player player && !_ghostPlayers.ContainsKey(player.PeerId)
-			    && player.PendingFire && !player.IsDead)
+				&& player.PendingFire && !player.IsDead)
 				ProcessFire(player);
 		}
 
@@ -429,7 +429,7 @@ public partial class GameServer : Node
 		ghost.Node.QueueFree();
 
 		GD.Print($"[GameServer] Peer {newPeerId} rejoined as previous peer {previousPeerId} " +
-		         $"(health={ghost.Node.Health}, pos={ghost.Node.Position})");
+				 $"(health={ghost.Node.Health}, pos={ghost.Node.Position})");
 	}
 
 	// ── Interest management ───────────────────────────────────────────────────

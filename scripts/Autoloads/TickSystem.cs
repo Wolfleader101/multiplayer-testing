@@ -8,7 +8,7 @@ public partial class TickSystem : Node
 
     // Single source of truth for tick rate — also set in project.godot under
     // physics/common/physics_ticks_per_second. Both must stay in sync.
-    public const int TickRate = 30;
+    public const int TickRate = 60;
 
     public int CurrentTick { get; private set; }
 
@@ -20,6 +20,17 @@ public partial class TickSystem : Node
 
         if (Engine.PhysicsTicksPerSecond != TickRate)
             GD.PrintErr($"[TickSystem] Tick rate mismatch — engine is {Engine.PhysicsTicksPerSecond}Hz, expected {TickRate}Hz. Check project.godot.");
+    }
+
+    /// <summary>
+    /// Aligns the client's local tick to the server's. Called once on the first state receive
+    /// so that reconciliation and input-history replay operate in the server's tick space.
+    /// No-op when the local tick is already ahead (avoids going backwards).
+    /// </summary>
+    public void SyncTick(int serverTick)
+    {
+        if (CurrentTick < serverTick)
+            CurrentTick = serverTick;
     }
 
     public override void _PhysicsProcess(double delta)

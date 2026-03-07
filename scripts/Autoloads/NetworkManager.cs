@@ -10,7 +10,7 @@ public partial class NetworkManager : Node
 {
 	public static NetworkManager Instance { get; private set; }
 
-	[Export] public NetworkMode NetworkMode = NetworkMode.ENet;
+	[Export] public NetworkMode NetworkMode = NetworkMode.Steam;
 
 	[Signal] public delegate void HostStartedEventHandler();
 	[Signal] public delegate void PeerConnectedEventHandler(long peerId);

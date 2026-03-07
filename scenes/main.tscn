@@ -77,7 +77,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("3_browser")
 LobbyList = NodePath("Panel/VBoxContainer/ScrollContainer/LobbyList")
-StatusLabel = NodePath("Panel/VBoxContainer/StatusLabel")
+StatusLabel = NodePath("Panel/VBoxContainer/TitleLabel")
 RefreshButton = NodePath("Panel/VBoxContainer/Buttons/RefreshButton")
 CloseButton = NodePath("Panel/VBoxContainer/Buttons/CloseButton")
 
@@ -102,12 +102,6 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="TitleLabel" type="Label" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer" unique_id=600000005]
-layout_mode = 2
-text = "Server Browser"
-horizontal_alignment = 1
-add_theme_font_size_override = "font_size" : 18
-
-[node name="StatusLabel" type="Label" parent="UI/LobbyBrowserPanel/Panel/VBoxContainer" unique_id=600000006]
 layout_mode = 2
 text = "Searching..."
 horizontal_alignment = 1

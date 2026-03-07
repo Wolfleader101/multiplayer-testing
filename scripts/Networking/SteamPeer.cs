@@ -19,10 +19,19 @@ public class SteamPeer : INetworkPeer
 	public event Action               ClientReady;
 	public event Action<LobbyEntry[]> LobbyListReceived;
 
+	private const int AppId = 480;
+
 	public SteamPeer()
 	{
-		if (!Steam.SteamInit())
-			GD.PrintErr("[SteamPeer] Steam initialisation failed. Is Steam running with a valid app ID?");
+		var result = Steam.SteamInitEx(false, AppId);
+		if (result.Status != SteamInitExStatus.SteamworksActive)
+		{
+			GD.PrintErr($"[SteamPeer] Steam initialisation failed: {result.Verbal}");
+			return;
+		}
+
+		GD.Print($"[SteamPeer] Steam initialised. User: {Steam.GetPersonaName()}");
+		Steam.InitRelayNetworkAccess();
 	}
 
 	// ── Host ──────────────────────────────────────────────────────────────────
