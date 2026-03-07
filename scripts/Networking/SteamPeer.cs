@@ -58,7 +58,14 @@ public class SteamPeer : INetworkPeer
 		Steam.SetLobbyData(lobbyId, GameKey, GameVersion);
 
 		_peer = new SteamMultiplayerPeer();
-		_peer.CreateHost();
+		var err = _peer.HostWithLobby(lobbyId);
+		GD.Print($"[SteamPeer] HostWithLobby result: {err}");
+
+		if (err != Error.Ok)
+		{
+			GD.PrintErr($"[SteamPeer] HostWithLobby failed — {err}");
+			return;
+		}
 
 		HostReady?.Invoke();
 	}
@@ -87,6 +94,8 @@ public class SteamPeer : INetworkPeer
 	{
 		Steam.LobbyJoined -= OnLobbyJoined;
 
+		GD.Print($"[SteamPeer] OnLobbyJoined — lobby {lobbyId} response {response} locked {locked}");
+
 		if (response != 1) // k_EChatRoomEnterResponseSuccess
 		{
 			GD.PrintErr($"[SteamPeer] JoinLobby failed — response {response}");
@@ -97,8 +106,21 @@ public class SteamPeer : INetworkPeer
 		var hostSteamId = Steam.GetLobbyOwner(lobbyId);
 		GD.Print($"[SteamPeer] Joined lobby {lobbyId} — host Steam ID: {hostSteamId}");
 
+		if (hostSteamId == 0)
+		{
+			GD.PrintErr("[SteamPeer] GetLobbyOwner returned 0 — cannot connect");
+			return;
+		}
+
 		_peer = new SteamMultiplayerPeer();
-		_peer.CreateClient(hostSteamId);
+		var err = _peer.ConnectToLobby(lobbyId);
+		GD.Print($"[SteamPeer] ConnectToLobby result: {err}");
+
+		if (err != Error.Ok)
+		{
+			GD.PrintErr($"[SteamPeer] ConnectToLobby failed — {err}");
+			return;
+		}
 
 		ClientReady?.Invoke();
 	}
@@ -122,7 +144,7 @@ public class SteamPeer : INetworkPeer
 		{
 			var lobbyId     = lobbies[i].AsUInt64();
 			var ownerId     = Steam.GetLobbyOwner(lobbyId);
-			var hostName    = Steam.GetFriendPersonaName(ownerId);
+			var hostName    = ownerId > 0 ? Steam.GetFriendPersonaName(ownerId) : "Unknown";
 			var mapName     = Steam.GetLobbyData(lobbyId, "map");
 			var playerCount = Steam.GetNumLobbyMembers(lobbyId);
 			entries[i] = new LobbyEntry(lobbyId, hostName, mapName, playerCount, "");

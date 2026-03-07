@@ -31,6 +31,13 @@ public sealed partial class SteamMultiplayerPeer : MultiplayerPeerExtension
 			throw new Exception($"{className} cannot be instantiated.");
 
 		_classReference = ClassDB.Instantiate(className).AsGodotObject();
+
+		// SceneMultiplayer connects peer_connected/peer_disconnected signals on THIS wrapper,
+		// but they fire on _classReference. Forward them so the server knows when clients join.
+		// connected_to_server / server_disconnected / connection_failed are NOT signals on
+		// MultiplayerPeer — SceneMultiplayer detects them by polling _GetConnectionStatus().
+		_classReference.Connect("peer_connected",    Callable.From<long>(id => EmitSignal("peer_connected",    id)));
+		_classReference.Connect("peer_disconnected", Callable.From<long>(id => EmitSignal("peer_disconnected", id)));
 	}
 
 	// ── Host / client setup ───────────────────────────────────────────────────
@@ -99,8 +106,17 @@ public sealed partial class SteamMultiplayerPeer : MultiplayerPeerExtension
 
 	// ── MultiplayerPeerExtension overrides ────────────────────────────────────
 
+	private ConnectionStatus _lastLoggedStatus = (ConnectionStatus)(-1);
 	public override ConnectionStatus _GetConnectionStatus()
-		=> _classReference.Call(Methods.GetConnectionStatus).As<ConnectionStatus>();
+	{
+		var s = _classReference.Call(Methods.GetConnectionStatus).As<ConnectionStatus>();
+		if (s != _lastLoggedStatus)
+		{
+			GD.Print($"[SteamMultiplayerPeer] ConnectionStatus → {s}");
+			_lastLoggedStatus = s;
+		}
+		return s;
+	}
 
 	public override int _GetUniqueId()
 		=> _classReference.Call(Methods.GetUniqueId).As<int>();

@@ -27,6 +27,7 @@ public partial class NetworkManager : Node
 	public int  PreviousPeerId { get; private set; }
 
 	private INetworkPeer _peer;
+	private float _connectingLogTimer;
 
 	public override void _Ready()
 	{
@@ -47,6 +48,22 @@ public partial class NetworkManager : Node
 		// Steam requires RunCallbacks() every frame to deliver signals.
 		if (NetworkMode == NetworkMode.Steam)
 			GodotSteam.Steam.RunCallbacks();
+
+		// Log connection status while waiting to connect (every 2s).
+		var peer = Multiplayer.MultiplayerPeer;
+		if (peer != null && !IsServer && LocalPeerId <= 0)
+		{
+			_connectingLogTimer -= (float)delta;
+			if (_connectingLogTimer <= 0f)
+			{
+				_connectingLogTimer = 2f;
+				GD.Print($"[NetworkManager] Waiting for connection — status: {peer.GetConnectionStatus()}");
+			}
+		}
+		else
+		{
+			_connectingLogTimer = 0f;
+		}
 	}
 
 	public void Host(int maxPlayers = 16)
