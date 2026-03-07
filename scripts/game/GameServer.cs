@@ -31,6 +31,15 @@ public partial class GameServer : Node
 	// Records which spawn point each peer was assigned.
 	private readonly Godot.Collections.Dictionary<int, int> _spawnIndices = new();
 
+	// Peer ID → Steam ID, registered by each client on connect.
+	private readonly Dictionary<int, ulong> _peerSteamIds = new();
+
+	// Disconnected player ghosts kept alive during the 30-second grace period.
+	// Key is the OLD peer ID. Entry is removed on rejoin or grace period expiry.
+	private readonly Dictionary<int, (Player Node, ulong SteamId)> _ghostPlayers = new();
+
+	private const double GracePeriodSeconds = 30.0;
+
 	// Emitted client-side (all peers) when any shot connects with a player.
 	[Signal] public delegate void HitConfirmedEventHandler(int shooterPeerId, int targetPeerId, Vector3 hitPosition);
 
@@ -49,6 +58,7 @@ public partial class GameServer : Node
 
 		if (!NetworkManager.Instance.IsServer)
 		{
+			NetworkManager.Instance.ConnectedToServer += OnClientConnectedToServer;
 			SetPhysicsProcess(false);
 			return;
 		}
@@ -77,6 +87,7 @@ public partial class GameServer : Node
 		foreach (var child in PlayerContainer.GetChildren())
 		{
 			if (child is not Player player) continue;
+			if (_ghostPlayers.ContainsKey(player.PeerId)) continue; // skip disconnected ghosts
 			player.ServerTick(); // skips dead players internally
 			peerIds.Add(player.PeerId);
 			positions.Add(player.Position);
@@ -87,7 +98,8 @@ public partial class GameServer : Node
 
 		foreach (var child in PlayerContainer.GetChildren())
 		{
-			if (child is Player player && player.PendingFire && !player.IsDead)
+			if (child is Player player && !_ghostPlayers.ContainsKey(player.PeerId)
+			    && player.PendingFire && !player.IsDead)
 				ProcessFire(player);
 		}
 
@@ -286,11 +298,103 @@ public partial class GameServer : Node
 
 	private void DespawnPlayer(long peerId)
 	{
-		var node = PlayerContainer.GetNodeOrNull(peerId.ToString());
-		if (node == null) return;
-		_spawnIndices.Remove((int)peerId);
-		node.QueueFree();
-		GD.Print($"[GameServer] Despawned peer {peerId}");
+		var id     = (int)peerId;
+		var player = PlayerContainer.GetNodeOrNull<Player>(id.ToString());
+		if (player == null) return;
+
+		var steamId = _peerSteamIds.GetValueOrDefault(id, 0UL);
+		_peerSteamIds.Remove(id);
+
+		// Park the player as a ghost for GracePeriodSeconds rather than freeing immediately.
+		// This allows the peer to rejoin and resume their session.
+		_ghostPlayers[id] = (player, steamId);
+		player.GhostHide();
+		GD.Print($"[GameServer] Peer {peerId} disconnected — ghost kept for {GracePeriodSeconds}s");
+
+		var timer = GetTree().CreateTimer(GracePeriodSeconds);
+		timer.Timeout += () =>
+		{
+			if (!_ghostPlayers.ContainsKey(id)) return; // already claimed by rejoin
+			_ghostPlayers.Remove(id);
+			_spawnIndices.Remove(id);
+			player.QueueFree();
+			GD.Print($"[GameServer] Ghost {id} grace period expired — removed");
+		};
+	}
+
+	// ── Reconnection ──────────────────────────────────────────────────────────
+
+	private void OnClientConnectedToServer()
+	{
+		// Register our Steam ID so the server can validate a future rejoin attempt.
+		var steamId = NetworkManager.Instance.GetLocalSteamId();
+		RpcId(1, MethodName.ServerRegisterSteamId, steamId);
+
+		// If we have a previous peer ID (i.e. we were in a game before disconnecting), request rejoin.
+		var prevId = NetworkManager.Instance.PreviousPeerId;
+		if (prevId > 0)
+		{
+			RpcId(1, MethodName.ServerRequestRejoin, prevId);
+			GD.Print($"[GameServer] Requesting rejoin as previous peer {prevId}");
+		}
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ServerRegisterSteamId(ulong steamId)
+	{
+		var caller = Multiplayer.GetRemoteSenderId();
+		_peerSteamIds[caller] = steamId;
+		GD.Print($"[GameServer] Registered Steam ID {steamId} for peer {caller}");
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false,
+		TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ServerRequestRejoin(int previousPeerId)
+	{
+		var newPeerId = Multiplayer.GetRemoteSenderId();
+
+		if (!_ghostPlayers.TryGetValue(previousPeerId, out var ghost))
+		{
+			GD.Print($"[GameServer] Rejoin denied for peer {newPeerId} — no ghost for {previousPeerId}");
+			return;
+		}
+
+		// Validate Steam ID. If no Steam (ID = 0 on both sides), always allow.
+		var newSteamId = _peerSteamIds.GetValueOrDefault(newPeerId, 0UL);
+		if (ghost.SteamId != 0 && newSteamId != 0 && ghost.SteamId != newSteamId)
+		{
+			GD.PrintErr($"[GameServer] Rejoin denied — Steam ID mismatch for peer {newPeerId}");
+			return;
+		}
+
+		var newPlayer = PlayerContainer.GetNodeOrNull<Player>(newPeerId.ToString());
+		if (newPlayer == null)
+		{
+			GD.PrintErr($"[GameServer] Rejoin failed — no player node for new peer {newPeerId}");
+			return;
+		}
+
+		// Restore state from ghost to the newly spawned player node.
+		newPlayer.RejoinRestore(
+			ghost.Node.Position,
+			ghost.Node.Health,
+			ghost.Node.CurrentWeaponIndex,
+			ghost.Node.AmmoSnapshot);
+
+		// Transfer spawn index to new peer ID.
+		if (_spawnIndices.TryGetValue(previousPeerId, out var spawnIdx))
+		{
+			_spawnIndices[newPeerId] = spawnIdx;
+			_spawnIndices.Remove(previousPeerId);
+		}
+
+		// Tear down ghost.
+		_ghostPlayers.Remove(previousPeerId);
+		ghost.Node.QueueFree();
+
+		GD.Print($"[GameServer] Peer {newPeerId} rejoined as previous peer {previousPeerId} " +
+		         $"(health={ghost.Node.Health}, pos={ghost.Node.Position})");
 	}
 
 	private int PlayerCount()

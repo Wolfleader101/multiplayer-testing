@@ -132,6 +132,8 @@ public class SteamPeer : INetworkPeer
 
 	// ── Shared ────────────────────────────────────────────────────────────────
 
+	public ulong GetLocalSteamId() => (ulong)Steam.GetSteamID();
+
 	public void Disconnect()
 	{
 		if (_lobbyId != 0)

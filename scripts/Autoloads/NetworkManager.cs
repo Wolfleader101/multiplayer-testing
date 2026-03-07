@@ -21,8 +21,10 @@ public partial class NetworkManager : Node
 	// C# event — LobbyEntry[] can't cross the Godot signal boundary cleanly.
 	public event Action<LobbyEntry[]> LobbyListReceived;
 
-	public bool IsServer    => Multiplayer.IsServer();
-	public int  LocalPeerId => Multiplayer.GetUniqueId();
+	public bool IsServer      => Multiplayer.IsServer();
+	public int  LocalPeerId   => Multiplayer.GetUniqueId();
+	/// <summary>Peer ID from the previous session. Non-zero after a server disconnect mid-game.</summary>
+	public int  PreviousPeerId { get; private set; }
 
 	private INetworkPeer _peer;
 
@@ -67,9 +69,9 @@ public partial class NetworkManager : Node
 		GD.Print($"[NetworkManager] Joining lobby {lobbyId}");
 	}
 
-	public void RequestLobbies() => _peer.RequestLobbies();
-
-	public void UpdateLobbyData(string key, string value) => _peer.UpdateLobbyData(key, value);
+	public void  RequestLobbies()                          => _peer.RequestLobbies();
+	public void  UpdateLobbyData(string key, string value) => _peer.UpdateLobbyData(key, value);
+	public ulong GetLocalSteamId()                         => _peer.GetLocalSteamId();
 
 	private void OnPeerHostReady()
 	{
@@ -117,6 +119,8 @@ public partial class NetworkManager : Node
 
 	private void OnServerDisconnected()
 	{
+		// Capture peer ID before the peer is cleared so GameServer can request rejoin on next connect.
+		PreviousPeerId = LocalPeerId;
 		GD.Print("[NetworkManager] Server disconnected");
 		EmitSignal(SignalName.ServerDisconnected);
 	}

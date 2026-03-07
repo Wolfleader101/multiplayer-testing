@@ -55,8 +55,10 @@ public partial class Player : CharacterBody3D
 	public WeaponData CurrentWeapon =>
 		Weapons != null && Weapons.Length > 0 ? Weapons[_currentWeaponIndex] : null;
 
-	public int  CurrentAmmo   => _ammo != null && _ammo.Length > _currentWeaponIndex ? _ammo[_currentWeaponIndex] : 0;
-	public bool IsReloading   => _isReloading;
+	public int   CurrentAmmo        => _ammo != null && _ammo.Length > _currentWeaponIndex ? _ammo[_currentWeaponIndex] : 0;
+	public bool  IsReloading        => _isReloading;
+	public int   CurrentWeaponIndex => _currentWeaponIndex;
+	public int[] AmmoSnapshot       => (int[])_ammo?.Clone();
 
 	// ── Look angles (local player only) ───────────────────────────────────────
 
@@ -244,6 +246,27 @@ public partial class Player : CharacterBody3D
 		Rpc(MethodName.ClientSyncHealth, Health);
 		if (IsDead)
 			Rpc(MethodName.ClientHandleDeath);
+	}
+
+	/// <summary>Called by GameServer on disconnect — hides visuals on all clients while node stays alive.</summary>
+	public void GhostHide() => Rpc(MethodName.ClientHandleDeath);
+
+	/// <summary>Called by GameServer when a peer rejoins — restores state without a fresh spawn.</summary>
+	public void RejoinRestore(Vector3 position, int health, int weaponIndex, int[] ammo)
+	{
+		_reloadGeneration++;
+		_isReloading        = false;
+		Health              = health;
+		Position            = position;
+		_currentWeaponIndex = weaponIndex;
+		if (_ammo != null && ammo != null)
+			for (var i = 0; i < Mathf.Min(_ammo.Length, ammo.Length); i++)
+				_ammo[i] = ammo[i];
+
+		Rpc(MethodName.ClientSyncHealth, health);
+		Rpc(MethodName.ClientHandleRespawn, position);
+		if (_ammo != null && weaponIndex < _ammo.Length)
+			Rpc(MethodName.ClientSyncWeapon, _currentWeaponIndex, _ammo[_currentWeaponIndex]);
 	}
 
 	// Called by GameServer after the respawn timer expires.

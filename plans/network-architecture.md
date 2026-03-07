@@ -274,7 +274,7 @@ Don't use Godot's `peer_id` as your in-game player identifier. Wrap it in a `Gam
 | 18    | Map — proper level replacing test scene                  | ✅ Complete |
 | 19    | Audio — footsteps, gunshots, hit/reload/death sounds     | ✅ Complete |
 | 20    | Visual effects — muzzle flash, impact particles, death   | ✅ Complete |
-| 21    | Reconnection handling                                    | 🔲 Planned  |
+| 21    | Reconnection handling                                    | ✅ Complete |
 | 22    | Interest management — spatial filtering for large maps   | 🔲 Planned  |
 
 ---

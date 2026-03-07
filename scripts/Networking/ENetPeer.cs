@@ -37,5 +37,8 @@ public class ENetPeer : INetworkPeer
 
 	public void Disconnect() => _peer.Close();
 
+	// ENet has no Steam identity — return 0 to signal "no Steam ID available".
+	public ulong GetLocalSteamId() => 0;
+
 	public MultiplayerPeer GetPeer() => _peer;
 }
