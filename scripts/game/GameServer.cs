@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using Godot;
 using Godot.Collections;
@@ -13,8 +14,10 @@ public partial class GameServer : Node
 	[Export] public GameMode    GameMode;
 	[Export] public string      MapName = "test_map";
 
-	private const int InterpolationDelayTicks = 2;
-	private const int MaxRewindTicks          = 16; // ~533 ms at 30 Hz
+	private const int   InterpolationDelayTicks = 2;
+	private const int   MaxRewindTicks          = 16;  // ~533 ms at 30 Hz
+	private const float InterestRadius          = 80f; // metres — players outside this are skipped per-tick
+	private const int   RelevancyOverrideTicks  = 90;  // ~3 s at 30 Hz — keeps shooter/victim visible after engagement
 
 	// Fallback spawn positions used when the level has no "spawn_point" group nodes.
 	private static readonly Vector3[] FallbackSpawnPositions =
@@ -26,19 +29,22 @@ public partial class GameServer : Node
 	};
 
 	// Tick → (peerId → position) snapshot of all players after each server tick.
-	private readonly Godot.Collections.Dictionary<int, Godot.Collections.Dictionary<int, Vector3>> _worldHistory = new();
+	private readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.Dictionary<int, Vector3>> _worldHistory = new();
 
 	// Records which spawn point each peer was assigned.
-	private readonly Godot.Collections.Dictionary<int, int> _spawnIndices = new();
+	private readonly System.Collections.Generic.Dictionary<int, int> _spawnIndices = new();
 
 	// Peer ID → Steam ID, registered by each client on connect.
-	private readonly Dictionary<int, ulong> _peerSteamIds = new();
+	private readonly System.Collections.Generic.Dictionary<int, ulong> _peerSteamIds = new();
 
 	// Disconnected player ghosts kept alive during the 30-second grace period.
 	// Key is the OLD peer ID. Entry is removed on rejoin or grace period expiry.
-	private readonly Dictionary<int, (Player Node, ulong SteamId)> _ghostPlayers = new();
+	private readonly System.Collections.Generic.Dictionary<int, (Player Node, ulong SteamId)> _ghostPlayers = new();
 
 	private const double GracePeriodSeconds = 30.0;
+
+	// Peer ID → tick at which the forced-relevance override expires (set on fire or damage).
+	private readonly System.Collections.Generic.Dictionary<int, int> _recentlyRelevant = new();
 
 	// Emitted client-side (all peers) when any shot connects with a player.
 	[Signal] public delegate void HitConfirmedEventHandler(int shooterPeerId, int targetPeerId, Vector3 hitPosition);
@@ -80,9 +86,9 @@ public partial class GameServer : Node
 	public override void _PhysicsProcess(double delta)
 	{
 		var tick      = TickSystem.Instance.CurrentTick;
-		var peerIds   = new Array<int>();
-		var positions = new Array<Vector3>();
-		var yaws      = new Array<float>();
+		var peerIds   = new List<int>();
+		var positions = new List<Vector3>();
+		var yaws      = new List<float>();
 
 		foreach (var child in PlayerContainer.GetChildren())
 		{
@@ -103,7 +109,36 @@ public partial class GameServer : Node
 				ProcessFire(player);
 		}
 
-		Rpc(MethodName.ClientReceiveState, tick, peerIds, positions, yaws);
+		// Prune expired forced-relevance entries.
+		var stale = new List<int>();
+		foreach (var (id, expiry) in _recentlyRelevant)
+			if (expiry < tick) stale.Add(id);
+		foreach (var id in stale)
+			_recentlyRelevant.Remove(id);
+
+		// Per-peer filtered broadcast — each client only receives players within InterestRadius
+		// or who have the forced-relevance override active (recently fired or took damage).
+		foreach (var remotePeer in Multiplayer.GetPeers())
+		{
+			var receiver    = PlayerContainer.GetNodeOrNull<Player>(remotePeer.ToString());
+			var receiverPos = receiver?.Position ?? Vector3.Zero;
+
+			var filteredIds = new Array<int>();
+			var filteredPos = new Array<Vector3>();
+			var filteredYaw = new Array<float>();
+
+			for (var i = 0; i < peerIds.Count; i++)
+			{
+				if (IsRelevantTo(receiverPos, positions[i], peerIds[i], remotePeer, tick))
+				{
+					filteredIds.Add(peerIds[i]);
+					filteredPos.Add(positions[i]);
+					filteredYaw.Add(yaws[i]);
+				}
+			}
+
+			RpcId(remotePeer, MethodName.ClientReceiveState, tick, filteredIds, filteredPos, filteredYaw);
+		}
 	}
 
 	// ── State broadcast ───────────────────────────────────────────────────────
@@ -123,7 +158,7 @@ public partial class GameServer : Node
 
 	private void RecordSnapshot(int tick)
 	{
-		var snapshot = new Godot.Collections.Dictionary<int, Vector3>();
+		var snapshot = new System.Collections.Generic.Dictionary<int, Vector3>();
 		foreach (var child in PlayerContainer.GetChildren())
 			if (child is Player p) snapshot[p.PeerId] = p.Position;
 
@@ -137,7 +172,7 @@ public partial class GameServer : Node
 			_worldHistory.Remove(key);
 	}
 
-	private Godot.Collections.Dictionary<int, Vector3> FindSnapshot(int targetTick)
+	private System.Collections.Generic.Dictionary<int, Vector3> FindSnapshot(int targetTick)
 	{
 		if (_worldHistory.TryGetValue(targetTick, out var exact)) return exact;
 
@@ -145,7 +180,7 @@ public partial class GameServer : Node
 		foreach (var key in _worldHistory.Keys)
 			if (key <= targetTick && key > bestTick) bestTick = key;
 
-		return bestTick >= 0 ? _worldHistory[bestTick] : new Godot.Collections.Dictionary<int, Vector3>();
+		return bestTick >= 0 ? _worldHistory[bestTick] : new System.Collections.Generic.Dictionary<int, Vector3>();
 	}
 
 	private void ProcessFire(Player shooter)
@@ -172,7 +207,7 @@ public partial class GameServer : Node
 		var snapshot   = FindSnapshot(rewindTick);
 
 		// Rewind all remote players to historical positions.
-		var saved = new Godot.Collections.Dictionary<int, Vector3>();
+		var saved = new System.Collections.Generic.Dictionary<int, Vector3>();
 		foreach (var child in PlayerContainer.GetChildren())
 		{
 			if (child is not Player p || p.PeerId == shooter.PeerId) continue;
@@ -183,7 +218,7 @@ public partial class GameServer : Node
 
 		var origin     = shooter.GlobalPosition + Vector3.Up * 1.6f;
 		var spaceState = PlayerContainer.GetWorld3D().DirectSpaceState;
-		var exclude    = new Array<Rid> { shooter.GetRid() };
+		var exclude    = new Godot.Collections.Array<Rid> { shooter.GetRid() };
 		// Collision mask 3 = layer 1 (world geometry) + layer 2 (players).
 		var query      = PhysicsRayQueryParameters3D.Create(origin, origin + aimDir * 100f, 3u, exclude);
 		var result     = spaceState.IntersectRay(query);
@@ -204,13 +239,11 @@ public partial class GameServer : Node
 
 		target.TakeDamage(shooter.CurrentWeapon?.Damage ?? 25);
 
-		if (target.IsDead)
-		{
-			GD.Print($"[GameServer] Peer {shooter.PeerId} killed peer {target.PeerId}");
-			Rpc(MethodName.ClientPlayerKilled, shooter.PeerId, target.PeerId);
-			GameMode?.OnPlayerKilled(shooter.PeerId, target.PeerId);
-			ScheduleRespawn(target.PeerId);
-		}
+		if (!target.IsDead) return;
+		GD.Print($"[GameServer] Peer {shooter.PeerId} killed peer {target.PeerId}");
+		Rpc(MethodName.ClientPlayerKilled, shooter.PeerId, target.PeerId);
+		GameMode?.OnPlayerKilled(shooter.PeerId, target.PeerId);
+		ScheduleRespawn(target.PeerId);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
