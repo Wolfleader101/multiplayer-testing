@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using MultiplayerTesting.Audio;
 using MultiplayerTesting.Autoloads;
 
 namespace MultiplayerTesting.Game;
@@ -78,6 +79,12 @@ public partial class Player : CharacterBody3D
 
 	private float _bobTimer;
 	private float _bobOffset;
+
+	// ── Audio (local player only) ─────────────────────────────────────────────
+
+	private const float FootstepInterval = 0.42f; // seconds between footstep sounds
+	private float _footstepTimer;
+	private float _gunshotCooldown;
 
 	// ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -173,6 +180,8 @@ public partial class Player : CharacterBody3D
 
 			RpcId(1, MethodName.ServerReceiveInput, tick, moveDir, _yaw, _pitch, fire, weaponSlot);
 		}
+
+		HandleLocalAudio((float)delta, fire);
 	}
 
 	public override void _Process(double delta)
@@ -194,8 +203,8 @@ public partial class Player : CharacterBody3D
 
 		// Weapon switch — not while reloading.
 		if (PendingWeaponSlot != _currentWeaponIndex
-		    && Weapons != null && PendingWeaponSlot < Weapons.Length
-		    && !_isReloading)
+			&& Weapons != null && PendingWeaponSlot < Weapons.Length
+			&& !_isReloading)
 		{
 			_currentWeaponIndex = PendingWeaponSlot;
 			Rpc(MethodName.ClientSyncWeapon, _currentWeaponIndex, _ammo[_currentWeaponIndex]);
@@ -315,6 +324,8 @@ public partial class Player : CharacterBody3D
 	private void ClientSyncReloading(bool reloading)
 	{
 		_isReloading = reloading;
+		if (reloading)
+			AudioManager.Instance?.PlayReload(GlobalPosition);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true,
@@ -354,6 +365,32 @@ public partial class Player : CharacterBody3D
 			Rpc(MethodName.ClientSyncAmmo,      _currentWeaponIndex, _ammo[_currentWeaponIndex]);
 			Rpc(MethodName.ClientSyncReloading, false);
 		};
+	}
+
+	private void HandleLocalAudio(float delta, bool fire)
+	{
+		// Footsteps
+		if (Velocity.LengthSquared() > 0.5f)
+		{
+			_footstepTimer -= delta;
+			if (_footstepTimer <= 0f)
+			{
+				AudioManager.Instance?.PlayFootstep(GlobalPosition);
+				_footstepTimer = FootstepInterval;
+			}
+		}
+		else
+		{
+			_footstepTimer = 0f;
+		}
+
+		// Gunshot — immediate feedback, rate-limited to match weapon fire rate
+		_gunshotCooldown -= delta;
+		if (fire && _gunshotCooldown <= 0f && !_isReloading)
+		{
+			AudioManager.Instance?.PlayGunshot(GlobalPosition + Vector3.Up * CameraHeight);
+			_gunshotCooldown = CurrentWeapon != null ? 1f / CurrentWeapon.FireRateHz : 0.1f;
+		}
 	}
 
 	private void InterpolatePosition()
