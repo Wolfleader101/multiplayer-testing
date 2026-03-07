@@ -74,6 +74,7 @@ public partial class GameHUD : Control
 
 	private void OnHitConfirmed(int shooterPeerId, int targetPeerId, Vector3 hitPosition)
 	{
+		GD.Print($"[GameHUD] HitConfirmed shooter={shooterPeerId} target={targetPeerId} local={NetworkManager.Instance.LocalPeerId}");
 		if (shooterPeerId != NetworkManager.Instance.LocalPeerId) return;
 		if (targetPeerId < 0) return;
 		HitMarker.Visible = true;
@@ -84,8 +85,8 @@ public partial class GameHUD : Control
 	{
 		var localId = NetworkManager.Instance.LocalPeerId;
 		KillFeedLabel.Text = killerPeerId == localId ? $"You killed {victimPeerId}"
-		                   : victimPeerId == localId ? $"Killed by {killerPeerId}"
-		                   :                           $"{killerPeerId} killed {victimPeerId}";
+						   : victimPeerId == localId ? $"Killed by {killerPeerId}"
+						   :                           $"{killerPeerId} killed {victimPeerId}";
 		KillFeedLabel.Visible = true;
 		_killFeedTimer        = 3f;
 	}

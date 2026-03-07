@@ -299,6 +299,10 @@ public partial class Player : CharacterBody3D
 		}
 		else
 		{
+			// Sync local tick to server tick space on the first receive so that
+			// reconciliation's input-replay loop (from _lastServerTick+1 to currentTick)
+			// actually covers ticks for which we have stored inputs.
+			TickSystem.Instance.SyncTick(tick);
 			_serverPosition = position;
 			_lastServerTick = tick;
 		}
